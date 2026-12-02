@@ -21,6 +21,8 @@
             <a class="lien-navigation" href="historique.html">Historique</a>
             <a class="lien-navigation" href="personnalisation.html">Personnalisation</a>
             <a class="lien-navigation" href="parametres.html">Paramètres</a>
+            <a class="lien-navigation" href="configuration.html">Gestion des automates</a>
+            <a class="lien-navigation" href="gestion-utilisateurs.html">Gestion des utilisateurs</a>
         </nav>
 
         <div class="bas-sidebar">
@@ -57,19 +59,25 @@
         </section>
 
         <section class="grille-indicateurs">
-            <article class="carte-indicateur">
-                <span>Automates</span>
+            <article class="carte-indicateur indicateur-automates">
+                <div class="entete-indicateur">
+                    <span>Automates</span>
+                    <span id="etat-global-automates" class="badge-etat etat-neutre">
+                        <i></i><span>Chargement</span>
+                    </span>
+                </div>
                 <strong id="nombre-automates">—</strong>
-                <small>Automates enregistrés</small>
+                <small id="detail-automates">Automates enregistrés</small>
+                <div id="liste-etats-automates" class="liste-etats-automates" aria-live="polite"></div>
             </article>
 
-            <article class="carte-indicateur">
+            <article class="carte-indicateur indicateur-variables">
                 <span>Variables</span>
                 <strong id="nombre-variables">—</strong>
                 <small>Variables configurées</small>
             </article>
 
-            <article class="carte-indicateur">
+            <article class="carte-indicateur carte-api">
                 <span>Serveur API</span>
                 <strong id="statut-serveur">—</strong>
                 <small>État de la communication</small>

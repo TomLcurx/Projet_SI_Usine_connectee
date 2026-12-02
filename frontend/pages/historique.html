@@ -1,0 +1,167 @@
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Historique - Usine Connectée</title>
+    <link rel="stylesheet" href="../style.css">
+    <script src="../js/script.js" defer></script>
+</head>
+
+<body class="page-application">
+
+    <aside class="barre-laterale">
+        <div class="logo-usine">
+            <span>UC</span>
+            <div>
+                <strong>Usine Connectée</strong>
+                <small>Supervision industrielle</small>
+            </div>
+        </div>
+
+        <nav>
+            <a class="lien-navigation" href="dashboard.html">Tableau de bord</a>
+            <a class="lien-navigation actif" href="historique.html">Historique</a>
+            <a class="lien-navigation" href="personnalisation.html">Personnalisation</a>
+            <a class="lien-navigation" href="parametres.html">Paramètres</a>
+            <a class="lien-navigation" href="configuration.html">Gestion des automates</a>
+            <a class="lien-navigation" href="gestion-utilisateurs.html">Gestion des utilisateurs</a>
+        </nav>
+
+        <div class="bas-sidebar">
+            <span>Projet étudiant</span>
+            <small>UniLaSalle Amiens</small>
+        </div>
+    </aside>
+
+    <main class="contenu-principal">
+
+        <header class="barre-superieure">
+            <div>
+                <h1>Historique des mesures</h1>
+                <p>Consultez et exportez les données industrielles enregistrées.</p>
+            </div>
+
+            <div class="actions-haut">
+                <div class="profil-utilisateur">
+                    <span class="icone-utilisateur">U</span>
+                    <div>
+                        <strong id="nom-utilisateur">Utilisateur</strong>
+                        <small id="role-utilisateur">Chargement...</small>
+                    </div>
+
+                    <button id="bouton-deconnexion"
+                            class="bouton-secondaire"
+                            type="button">
+                        Déconnexion
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <section class="bienvenue">
+            <h2>Consultation des données</h2>
+            <p>
+                Sélectionnez une variable et une période pour consulter
+                les mesures enregistrées dans la base de données.
+            </p>
+        </section>
+
+        <section class="section-tableau">
+
+            <div class="titre-section">
+                <div>
+                    <h2>Filtres de recherche</h2>
+                    <p>Définissez les données que vous souhaitez consulter.</p>
+                </div>
+            </div>
+
+            <div class="filtres-historique">
+
+                <div class="champ-formulaire">
+                    <label for="historique-variable">Variable industrielle</label>
+                    <select id="historique-variable">
+                        <option value="">Chargement des variables...</option>
+                    </select>
+                </div>
+
+                <div class="champ-formulaire">
+                    <label for="historique-periode">Période</label>
+                    <select id="historique-periode">
+                        <option value="60">Dernière heure</option>
+                        <option value="360">6 dernières heures</option>
+                        <option value="1440">Dernières 24 heures</option>
+                        <option value="10080">7 derniers jours</option>
+                        <option value="43200">30 derniers jours</option>
+                        <option value="all">Toutes les données</option>
+                    </select>
+                </div>
+
+                <div class="champ-formulaire">
+                    <label for="historique-date-debut">Du (date et heure)</label>
+                    <input id="historique-date-debut" type="datetime-local">
+                </div>
+
+                <div class="champ-formulaire">
+                    <label for="historique-date-fin">Au (date et heure)</label>
+                    <input id="historique-date-fin" type="datetime-local">
+                </div>
+
+                <div class="actions-historique">
+                    <button id="bouton-rechercher-historique"
+                            class="bouton-principal"
+                            type="button">
+                        Rechercher
+                    </button>
+
+                    <button id="bouton-exporter-csv"
+                            class="bouton-secondaire"
+                            type="button"
+                            disabled>
+                        Exporter en CSV
+                    </button>
+                </div>
+
+            </div>
+
+            <p id="message-historique" class="message">
+                Chargement des variables...
+            </p>
+
+        </section>
+
+        <section class="section-tableau">
+
+            <div class="titre-section">
+                <div>
+                    <h2>Résultats</h2>
+                    <p id="nombre-mesures-historique">
+                        Aucune recherche effectuée.
+                    </p>
+                </div>
+            </div>
+
+            <div class="tableau-historique-conteneur">
+                <table class="tableau-historique">
+                    <thead>
+                        <tr>
+                            <th>Date et heure</th>
+                            <th>Valeur</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="tableau-mesures-historique">
+                        <tr>
+                            <td colspan="2">
+                                Sélectionnez une variable pour commencer.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+        </section>
+
+    </main>
+
+</body>
+</html>

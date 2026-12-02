@@ -152,6 +152,179 @@ app.post("/api/utilisateurs", async (req, res) => {
     }
 });
 
+/* =====================================================
+   CONSULTER LA LISTE DES UTILISATEURS
+===================================================== */
+
+app.get(
+    "/api/utilisateurs",
+    verifierConnexion,
+    verifierAdmin,
+    async (req, res) => {
+        try {
+            const [utilisateurs] = await db.query(
+                `SELECT
+                    id,
+                    identifiant,
+                    role,
+                    actif,
+                    date_creation,
+                    date_modification
+                 FROM utilisateurs
+                 ORDER BY id ASC`
+            );
+
+            return res.json(utilisateurs);
+
+        } catch (error) {
+            console.error(
+                "Erreur lors de la récupération des utilisateurs :",
+                error
+            );
+
+            return res.status(500).json({
+                error: "Impossible de récupérer les utilisateurs."
+            });
+        }
+    }
+);
+
+/* =====================================================
+   MODIFIER UN UTILISATEUR
+===================================================== */
+
+app.put(
+    "/api/utilisateurs/:id",
+    verifierConnexion,
+    verifierAdmin,
+    async (req, res) => {
+        try {
+            const utilisateurId = Number(req.params.id);
+            const { identifiant, role, actif } = req.body;
+
+            if (
+                !Number.isInteger(utilisateurId) ||
+                utilisateurId <= 0 ||
+                typeof identifiant !== "string" ||
+                !identifiant.trim() ||
+                identifiant.trim().length > 100 ||
+                !["admin", "operateur", "utilisateur"].includes(role) ||
+                typeof actif !== "boolean"
+            ) {
+                return res.status(400).json({
+                    error: "Données de modification invalides."
+                });
+            }
+
+            // Empêcher un administrateur de désactiver son propre compte
+            if (
+                utilisateurId === req.session.utilisateur.id &&
+                (role !== "admin" || actif !== true)
+            ) {
+                return res.status(400).json({
+                    error: "Vous ne pouvez pas désactiver ou rétrograder votre propre compte."
+                });
+            }
+
+            const [resultat] = await db.query(
+                `UPDATE utilisateurs
+                 SET identifiant = ?, role = ?, actif = ?
+                 WHERE id = ?`,
+                [identifiant.trim(), role, actif, utilisateurId]
+            );
+
+            if (resultat.affectedRows === 0) {
+                const [existant] = await db.query(
+                    "SELECT id FROM utilisateurs WHERE id = ?",
+                    [utilisateurId]
+                );
+
+                if (existant.length === 0) {
+                    return res.status(404).json({
+                        error: "Utilisateur introuvable."
+                    });
+                }
+            }
+
+            return res.json({
+                message: "Utilisateur modifié avec succès."
+            });
+
+        } catch (error) {
+            if (error.code === "ER_DUP_ENTRY") {
+                return res.status(409).json({
+                    error: "Cet identifiant est déjà utilisé."
+                });
+            }
+
+            console.error(
+                "Erreur lors de la modification de l'utilisateur :",
+                error
+            );
+
+            return res.status(500).json({
+                error: "Impossible de modifier l'utilisateur."
+            });
+        }
+    }
+);
+
+/* =====================================================
+   SUPPRIMER UN UTILISATEUR
+===================================================== */
+
+app.delete(
+    "/api/utilisateurs/:id",
+    verifierConnexion,
+    verifierAdmin,
+    async (req, res) => {
+        try {
+            const utilisateurId = Number(req.params.id);
+
+            if (
+                !Number.isInteger(utilisateurId) ||
+                utilisateurId <= 0
+            ) {
+                return res.status(400).json({
+                    error: "Identifiant utilisateur invalide."
+                });
+            }
+
+            // Empêcher la suppression de son propre compte
+            if (utilisateurId === Number(req.session.utilisateur.id)) {
+                return res.status(400).json({
+                    error: "Vous ne pouvez pas supprimer votre propre compte."
+                });
+            }
+
+            const [resultat] = await db.query(
+                "DELETE FROM utilisateurs WHERE id = ?",
+                [utilisateurId]
+            );
+
+            if (resultat.affectedRows === 0) {
+                return res.status(404).json({
+                    error: "Utilisateur introuvable."
+                });
+            }
+
+            return res.json({
+                message: "Utilisateur supprimé avec succès."
+            });
+
+        } catch (error) {
+            console.error(
+                "Erreur lors de la suppression de l'utilisateur :",
+                error
+            );
+
+            return res.status(500).json({
+                error: "Impossible de supprimer l'utilisateur."
+            });
+        }
+    }
+);
+
 // Connexion
 app.post("/api/connexion", limiterConnexion, async (req, res) => {
     try {
@@ -310,14 +483,17 @@ app.get(
     verifierConnexion,
     async (req, res) => {
         const variableId = Number(req.params.id);
+        const toutes = req.query.toutes === "1";
         const periodeMinutes = Number(req.query.periode_minutes ?? 60);
 
         if (
             !Number.isInteger(variableId) ||
             variableId <= 0 ||
-            !Number.isInteger(periodeMinutes) ||
-            periodeMinutes < 1 ||
-            periodeMinutes > 525600
+            (!toutes && (
+                !Number.isInteger(periodeMinutes) ||
+                periodeMinutes < 1 ||
+                periodeMinutes > 525600
+            ))
         ) {
             return res.status(400).json({
                 error: "Identifiant ou période invalide."
@@ -336,21 +512,36 @@ app.get(
                 });
             }
 
-            const dateDebut = new Date(
-                Date.now() - periodeMinutes * 60 * 1000
-            );
+            let mesures;
 
-            const [mesures] = await db.query(
-                `SELECT valeur, date_mesure
-                 FROM mesures
-                 WHERE variable_id = ?
-                   AND date_mesure >= ?
-                 ORDER BY date_mesure ASC
-                 LIMIT 2000`,
-                [variableId, dateDebut]
-            );
+            if (toutes) {
+                // Récupération de toutes les mesures disponibles.
+                [mesures] = await db.query(
+                    `SELECT valeur, date_mesure
+                     FROM mesures
+                     WHERE variable_id = ?
+                     ORDER BY date_mesure ASC, id ASC`,
+                    [variableId]
+                );
+            } else {
+                // Récupération sur une période définie.
+                const dateDebut = new Date(
+                    Date.now() - periodeMinutes * 60 * 1000
+                );
+
+                [mesures] = await db.query(
+                    `SELECT valeur, date_mesure
+                     FROM mesures
+                     WHERE variable_id = ?
+                       AND date_mesure >= ?
+                     ORDER BY date_mesure ASC, id ASC
+                     LIMIT 2000`,
+                    [variableId, dateDebut]
+                );
+            }
 
             res.json(mesures);
+
         } catch (error) {
             console.error(
                 "Erreur de récupération de l'historique :",
