@@ -22,7 +22,7 @@
             <a class="lien-navigation actif" href="personnalisation.html">Personnalisation</a>
             <a class="lien-navigation" href="parametres.html">Paramètres</a>
             <a class="lien-navigation" href="configuration.html">Gestion des automates</a>
-            <a class="lien-navigation" href="gestion-utilisateurs.html">Gestion des utilisateurs</a>
+            <a class="lien-navigation" href="gestion-utilisateurs.html" data-admin-only hidden>Gestion des utilisateurs</a>
         </nav>
 
         <div class="bas-sidebar">
@@ -92,6 +92,22 @@
                     <option value="jauge">Jauge</option>
                     <option value="graphique">Graphique</option>
                 </select>
+
+                <label for="affichage-taille">Taille du bloc sur le dashboard</label>
+                <select id="affichage-taille" required>
+                    <option value="auto">Automatique selon le type</option>
+                    <option value="compact">Compact · 1/4 de largeur</option>
+                    <option value="standard">Standard · 1/3 de largeur</option>
+                    <option value="large">Large · 2/3 de largeur</option>
+                    <option value="plein">Pleine largeur</option>
+                </select>
+                <small class="aide-taille-affichage">
+                    En automatique, les graphiques sont larges et les valeurs, cartes et jauges sont compactes.
+                </small>
+
+                <small class="aide-type-affichage">
+                    <strong>Valeur simple</strong> affiche surtout la mesure. <strong>Carte</strong> ajoute sa date de relevé et son état de connexion.
+                </small>
 
                 <label for="affichage-periode">Période (minutes)</label>
                 <input id="affichage-periode"

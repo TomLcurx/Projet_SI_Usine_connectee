@@ -43,6 +43,25 @@ async function envoyerRequete(url, options = {}) {
     return donnees;
 }
 
+// Les pages d'application partagent la même navigation. Le lien réservé aux
+// administrateurs reste masqué tant que le rôle de la session n'est pas vérifié.
+const liensAdministration = document.querySelectorAll("[data-admin-only]");
+
+if (liensAdministration.length > 0) {
+    envoyerRequete("/api/session")
+        .then(({ utilisateur }) => {
+            const estAdministrateur = utilisateur?.role === "admin";
+            liensAdministration.forEach(lien => {
+                lien.hidden = !estAdministrateur;
+            });
+        })
+        .catch(() => {
+            liensAdministration.forEach(lien => {
+                lien.hidden = true;
+            });
+        });
+}
+
 
 function afficherMessage(element, texte, erreur = false) {
     if (!element) return;
@@ -398,6 +417,7 @@ async function initialiserDashboard() {
         if (!horodatage) {
             element.textContent = "Aucune mesure reçue";
             element.classList.add("mesure-perimee");
+            element.hidden = false;
             return;
         }
 
@@ -409,6 +429,8 @@ async function initialiserDashboard() {
         );
         const mesurePerimee = !Number.isFinite(date.getTime()) || age > intervalleMax;
         element.classList.toggle("mesure-perimee", mesurePerimee);
+        element.hidden =
+            element.dataset.typeAffichage === "valeur" && !mesurePerimee;
         element.textContent = `Dernier relevé : ${Number.isFinite(date.getTime())
             ? date.toLocaleString("fr-FR")
             : "date inconnue"}${mesurePerimee ? " · automate hors ligne" : ""}`;
@@ -419,17 +441,24 @@ async function initialiserDashboard() {
         actualisationMesuresEnCours = true;
 
         try {
-            const [variables, preferences, automates, reglagesJauges] = await Promise.all([
+            const [variables, preferences, automates, reglagesJauges, taillesAffichages] = await Promise.all([
                 envoyerRequete("/api/variables"),
                 envoyerRequete("/api/preferences-affichage"),
                 envoyerRequete("/api/automates"),
-                envoyerRequete("/api/jauges")
+                envoyerRequete("/api/jauges"),
+                envoyerRequete("/api/tailles-affichage")
             ]);
 
             const reglagesJaugesParId = new Map(
                 reglagesJauges.map(reglage => [
                     Number(reglage.preference_id),
                     reglage
+                ])
+            );
+            const taillesAffichagesParId = new Map(
+                taillesAffichages.map(reglage => [
+                    Number(reglage.preference_id),
+                    reglage.taille
                 ])
             );
 
@@ -485,6 +514,10 @@ async function initialiserDashboard() {
                     reglage.borne_min,
                     reglage.borne_max,
                     reglage.seuil_avertissement_pct
+                ]),
+                tailles: taillesAffichages.map(reglage => [
+                    reglage.preference_id,
+                    reglage.taille
                 ])
             });
 
@@ -517,7 +550,13 @@ async function initialiserDashboard() {
                 if (!variable) continue;
 
                 const carte = document.createElement("article");
-                carte.className = "carte-mesure";
+                const type = affichage.type_affichage;
+                const tailleDemandee =
+                    taillesAffichagesParId.get(Number(affichage.id)) || "auto";
+                const tailleEffective = tailleDemandee === "auto"
+                    ? type === "graphique" ? "large" : "compact"
+                    : tailleDemandee;
+                carte.className = `carte-mesure taille-affichage-${tailleEffective}`;
 
                 const titre = document.createElement("h3");
                 titre.textContent =
@@ -546,10 +585,9 @@ async function initialiserDashboard() {
                 const actualite = document.createElement("small");
                 actualite.className = "date-mesure";
                 actualite.dataset.fraicheurVariable = String(variable.id);
+                actualite.dataset.typeAffichage = type;
                 actualiserEtiquetteFraicheur(actualite, variable);
                 carte.append(titre, valeur, actualite);
-
-                const type = affichage.type_affichage;
 
                 if (type === "valeur") {
                     carte.classList.add("affichage-valeur");
@@ -1158,6 +1196,7 @@ async function initialiserPersonnalisation() {
     const champTitre = document.querySelector("#affichage-titre");
     const champVariable = document.querySelector("#affichage-variable");
     const champType = document.querySelector("#affichage-type");
+    const champTaille = document.querySelector("#affichage-taille");
     const champPeriode = document.querySelector("#affichage-periode");
     const blocReglagesJauge = document.querySelector("#reglages-jauge");
     const champBorneMin = document.querySelector("#affichage-borne-min");
@@ -1175,6 +1214,7 @@ async function initialiserPersonnalisation() {
 
     let affichages = [];
     let reglagesJauges = [];
+    let taillesAffichages = [];
 
     function actualiserChampsJauge() {
         const jaugeSelectionnee = champType.value === "jauge";
@@ -1240,9 +1280,10 @@ async function initialiserPersonnalisation() {
 
         async function chargerAffichages() {
             try {
-                [affichages, reglagesJauges] = await Promise.all([
+                [affichages, reglagesJauges, taillesAffichages] = await Promise.all([
                     envoyerRequete("/api/preferences-affichage"),
-                    envoyerRequete("/api/jauges")
+                    envoyerRequete("/api/jauges"),
+                    envoyerRequete("/api/tailles-affichage")
                 ]);
 
                 liste.replaceChildren();
@@ -1276,6 +1317,7 @@ async function initialiserPersonnalisation() {
                     details.textContent =
                         `Variable : ${affichage.nom_variable} · ` +
                         `Type : ${affichage.type_affichage} · ` +
+                        `Taille : ${taillesAffichages.find(taille => Number(taille.preference_id) === Number(affichage.id))?.taille || "auto"} · ` +
                         `Période : ${affichage.periode_minutes} min · ` +
                         `Ordre : ${affichage.ordre_affichage} · ` +
                         (affichage.visible ? "Visible" : "Masqué");
@@ -1295,6 +1337,9 @@ async function initialiserPersonnalisation() {
                         champTitre.value = affichage.titre || "";
                         champVariable.value = String(affichage.variable_id);
                         champType.value = affichage.type_affichage;
+                        champTaille.value = taillesAffichages.find(
+                            taille => Number(taille.preference_id) === Number(affichage.id)
+                        )?.taille || "auto";
                         champPeriode.value = affichage.periode_minutes;
                         const reglageJauge = reglagesJauges.find(
                             reglage => Number(reglage.preference_id) === Number(affichage.id)
@@ -1371,6 +1416,7 @@ async function initialiserPersonnalisation() {
         function reinitialiserFormulaire() {
             formulaireAffichage.reset();
             champId.value = "";
+            champTaille.value = "auto";
             champPeriode.value = "60";
             champBorneMin.value = "";
             champBorneMax.value = "";
@@ -1469,8 +1515,13 @@ async function initialiserPersonnalisation() {
                     body: JSON.stringify(donnees)
                 });
 
+                const preferenceId = id || resultat.id;
+                await envoyerRequete(`/api/tailles-affichage/${preferenceId}`, {
+                    method: "PUT",
+                    body: JSON.stringify({ taille: champTaille.value })
+                });
+
                 if (reglageJauge) {
-                    const preferenceId = id || resultat.id;
                     await envoyerRequete(`/api/jauges/${preferenceId}`, {
                         method: "PUT",
                         body: JSON.stringify(reglageJauge)
