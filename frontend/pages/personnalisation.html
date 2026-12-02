@@ -21,6 +21,8 @@
             <a class="lien-navigation" href="historique.html">Historique</a>
             <a class="lien-navigation actif" href="personnalisation.html">Personnalisation</a>
             <a class="lien-navigation" href="parametres.html">Paramètres</a>
+            <a class="lien-navigation" href="configuration.html">Gestion des automates</a>
+            <a class="lien-navigation" href="gestion-utilisateurs.html">Gestion des utilisateurs</a>
         </nav>
 
         <div class="bas-sidebar">
@@ -98,6 +100,23 @@
                        max="525600"
                        value="60"
                        required>
+
+                <fieldset id="reglages-jauge" class="reglages-jauge" hidden>
+                    <legend>Bornes et couleurs de la jauge</legend>
+                    <p>La zone centrale sera verte. Les extrémités définies par le seuil seront orange ; une valeur hors bornes sera rouge.</p>
+                    <div class="champ-reglage-jauge">
+                        <label for="affichage-borne-min">Borne minimale</label>
+                        <input id="affichage-borne-min" type="number" step="any">
+                    </div>
+                    <div class="champ-reglage-jauge">
+                        <label for="affichage-borne-max">Borne maximale</label>
+                        <input id="affichage-borne-max" type="number" step="any">
+                    </div>
+                    <div class="champ-reglage-jauge">
+                        <label for="affichage-seuil-jauge">Zone orange à chaque extrémité (%)</label>
+                        <input id="affichage-seuil-jauge" type="number" min="1" max="49" step="1" value="15">
+                    </div>
+                </fieldset>
 
                 <label for="affichage-ordre">Ordre d'affichage</label>
                 <input id="affichage-ordre"
