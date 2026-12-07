@@ -1,3 +1,5 @@
+
+<!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
@@ -6,7 +8,9 @@
     <link rel="stylesheet" href="../style.css">
     <script src="../js/script.js" defer></script>
 </head>
+
 <body class="page-application">
+
     <aside class="barre-laterale">
         <div class="logo-usine">
             <span>UC</span>
@@ -22,7 +26,10 @@
             <a class="lien-navigation" href="personnalisation.html">Personnalisation</a>
             <a class="lien-navigation actif" href="parametres.html">Paramètres</a>
             <a class="lien-navigation" href="configuration.html">Gestion des automates</a>
-            <a class="lien-navigation" href="gestion-utilisateurs.html" data-admin-only hidden>Gestion des utilisateurs</a>
+            <a class="lien-navigation" href="gestion-utilisateurs.html"
+               data-admin-only hidden>
+                Gestion des utilisateurs
+            </a>
         </nav>
 
         <div class="bas-sidebar">
@@ -32,10 +39,11 @@
     </aside>
 
     <main class="contenu-principal">
+
         <header class="barre-superieure">
             <div>
                 <h1>Paramètres</h1>
-                <p>Personnalisez votre tableau de bord industriel</p>
+                <p>Gestion de votre compte et de l'application</p>
             </div>
 
             <div class="actions-haut">
@@ -45,6 +53,7 @@
                         <strong id="nom-utilisateur">Utilisateur</strong>
                         <small id="role-utilisateur">Chargement...</small>
                     </div>
+
                     <button id="bouton-deconnexion"
                             class="bouton-secondaire"
                             type="button">
@@ -54,37 +63,145 @@
             </div>
         </header>
 
+        <!-- INFORMATIONS DU COMPTE -->
         <section class="bienvenue">
-            <h2>Personnalisation du tableau de bord</h2>
+            <h2>Mon compte</h2>
             <p>
-                Choisissez les variables à afficher, leur présentation
-                et leur ordre. Vos préférences seront enregistrées
-                pour votre compte.
+                Retrouvez les informations associées à votre compte
+                    sur la plateforme de supervision.
             </p>
         </section>
 
         <section class="section-tableau">
             <div class="titre-section">
                 <div>
-                    <h2>Variables disponibles</h2>
-                    <p>Configurez individuellement chaque variable industrielle.</p>
+                    <h2>Informations personnelles</h2>
+                    <p>Informations du compte actuellement connecté.</p>
                 </div>
             </div>
 
-            <p id="message-parametres" class="message">
-                Chargement des variables...
-            </p>
+            <div class="liste-preferences">
+                <div class="ligne-preference">
+                    <div class="infos-variable">
+                        <strong>Identifiant</strong>
+                        <small>Nom de votre compte</small>
+                    </div>
+                    <strong id="parametres-identifiant">Chargement...</strong>
+                </div>
 
-            <div id="liste-preferences" class="liste-preferences"></div>
-
-            <div class="actions-parametres">
-                <button id="bouton-enregistrer-preferences"
-                        class="bouton-principal"
-                        type="button">
-                    Enregistrer mes préférences
-                </button>
+                <div class="ligne-preference">
+                    <div class="infos-variable">
+                        <strong>Rôle</strong>
+                        <small>Niveau d'autorisation</small>
+                    </div>
+                    <strong id="parametres-role">Chargement...</strong>
+                </div>
             </div>
         </section>
+
+        <!-- SÉCURITÉ -->
+        <section class="section-tableau">
+            <div class="titre-section">
+                <div>
+                    <h2>Sécurité du compte</h2>
+                    <p>Modifiez le mot de passe de votre compte.</p>
+                </div>
+            </div>
+
+            <form id="formulaire-mot-de-passe">
+
+                <div class="champ-formulaire">
+                    <label for="ancien-mot-de-passe">
+                        Mot de passe actuel
+                    </label>
+                    <input
+                        type="password"
+                        id="ancien-mot-de-passe"
+                        autocomplete="current-password"
+                        required
+                    >
+                </div>
+
+                <div class="champ-formulaire">
+                    <label for="nouveau-mot-de-passe">
+                        Nouveau mot de passe
+                    </label>
+                    <input
+                        type="password"
+                        id="nouveau-mot-de-passe"
+                        minlength="8"
+                        maxlength="72"
+                        autocomplete="new-password"
+                        required
+                    >
+                    <small>8 caractères minimum.</small>
+                </div>
+
+                <div class="champ-formulaire">
+                    <label for="confirmation-mot-de-passe">
+                        Confirmer le nouveau mot de passe
+                    </label>
+                    <input
+                        type="password"
+                        id="confirmation-mot-de-passe"
+                        minlength="8"
+                        maxlength="72"
+                        autocomplete="new-password"
+                        required
+                    >
+                </div>
+
+                <p id="message-mot-de-passe" class="message"></p>
+
+                <div class="actions-parametres">
+                    <button
+                        type="submit"
+                        id="bouton-modifier-mot-de-passe"
+                        class="bouton-principal">
+                        Modifier mon mot de passe
+                    </button>
+                </div>
+
+            </form>
+        </section>
+
+        <!-- INFORMATIONS APPLICATION -->
+        <section class="section-tableau">
+            <div class="titre-section">
+                <div>
+                    <h2>À propos de l'application</h2>
+                    <p>Informations générales sur la plateforme.</p>
+                </div>
+            </div>
+
+            <div class="liste-preferences">
+                <div class="ligne-preference">
+                    <div class="infos-variable">
+                        <strong>Nom de l'application</strong>
+                        <small>Plateforme de supervision</small>
+                    </div>
+                    <strong>Usine Connectée</strong>
+                </div>
+
+                <div class="ligne-preference">
+                    <div class="infos-variable">
+                        <strong>Établissement</strong>
+                        <small>Projet étudiant</small>
+                    </div>
+                    <strong>UniLaSalle Amiens</strong>
+                </div>
+
+                <div class="ligne-preference">
+                    <div class="infos-variable">
+                        <strong>Fonction principale</strong>
+                        <small>Supervision industrielle</small>
+                    </div>
+                    <strong>Surveillance des équipements</strong>
+                </div>
+            </div>
+        </section>
+
     </main>
+
 </body>
 </html>
