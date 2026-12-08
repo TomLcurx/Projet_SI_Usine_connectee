@@ -21,9 +21,18 @@ Prototype open source de supervision industrielle : configuration d’automates 
 
 ## Configuration initiale
 
-Depuis la racine du dépôt, créez `backend/.env` à partir de `backend/.env.example` si le fichier n’existe pas. Remplacez les valeurs de `SESSION_SECRET` et `ADMIN_CREATION_SECRET` par des secrets aléatoires propres à votre installation. Ne publiez pas le fichier `.env`.
+À la racine du dépôt, créez un fichier `.env` à partir du fichier `backend/.env.example`, puis placez-le à la racine du projet.
 
-Les paramètres MariaDB de développement sont déclarés dans `docker-compose.yml`. Si vous les modifiez, gardez les identifiants cohérents entre les services backend et db. Une modification des variables d’environnement MariaDB ne change pas les comptes d’une base déjà initialisée.
+Adaptez les variables suivantes à votre installation :
+
+- `MARIADB_ROOT_PASSWORD` : mot de passe administrateur MariaDB.
+- `MARIADB_DATABASE` : nom de la base de données.
+- `MARIADB_USER` et `MARIADB_PASSWORD` : compte MariaDB utilisé par l'application.
+- `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` et `DB_NAME` : paramètres de connexion du backend à MariaDB.
+- `SESSION_SECRET` : secret utilisé pour sécuriser les sessions.
+- `ADMIN_CREATION_SECRET` : code secret nécessaire à la création d'un compte administrateur.
+
+Les secrets doivent être longs, aléatoires et propres à chaque installation. Ne publiez jamais le fichier `.env` et vérifiez qu'il est bien exclu du dépôt Git.
 
 ## Lancement avec Docker
 
@@ -90,4 +99,4 @@ Cette commande reconstruit les services concernés. Elle ne demande pas la suppr
 
 ## Technologies
 
-HTML, CSS, JavaScript, Node.js, Express, Modbus Serial, MariaDB, Nginx, Docker et Docker Compose.
+HTML, CSS, JavaScript, Node.js 22, Express, Modbus TCP, MariaDB 11.4, Nginx, Docker et Docker Compose.

@@ -374,14 +374,15 @@ async function initialiserDashboard() {
                     : utilisateur.role;
 
     } catch (erreur) {
-        if (erreur.message.includes("401")) {
-            window.location.replace("../index.html");
+        if (Number(erreur.status) === 401) {
+            window.location.href = "../index.html";
             return;
         }
 
         nomUtilisateur.textContent = "Session indisponible";
         roleUtilisateur.textContent = "Vérifiez le serveur";
         console.error("Erreur de session :", erreur);
+        return;
     }
 
     // État du serveur.
@@ -985,8 +986,9 @@ async function initialiserPageParametres() {
                 "Impossible de charger les informations du compte.";
         }
 
-        if (erreur.message.includes("401")) {
-            window.location.replace("../index.html");
+        if (Number(erreur.status) === 401) {
+            window.location.href = "../index.html";
+            return;
         }
 
         return;
@@ -1451,8 +1453,9 @@ async function initialiserPersonnalisation() {
             true
         );
 
-        if (erreur.message.includes("401")) {
-            window.location.replace("../index.html");
+        if (Number(erreur.status) === 401) {
+            window.location.href = "../index.html";
+            return;
         }
     }
 }
@@ -2023,8 +2026,9 @@ async function initialiserGestionUtilisateurs() {
     } catch (erreur) {
         afficherMessage(message, erreur.message, true);
 
-        if (erreur.message.includes("401")) {
-            window.location.replace("../index.html");
+        if (Number(erreur.status) === 401) {
+            window.location.href = "../index.html";
+            return;
         }
     }
 }
@@ -2330,8 +2334,9 @@ async function initialiserConfigurationIndustrielle() {
         await chargerConfigurations();
     } catch (erreur) {
         afficherMessage(messageListe, erreur.message, true);
-        if (erreur.message.includes("401")) {
-            window.location.replace("../index.html");
+        if (Number(erreur.status) === 401) {
+            window.location.href = "../index.html";
+            return;
         }
     }
 }
