@@ -398,6 +398,102 @@ app.post("/api/connexion", limiterConnexion, async (req, res) => {
     }
 });
 
+/* =====================================================
+   MODIFIER LE MOT DE PASSE DU COMPTE CONNECTÉ
+===================================================== */
+
+app.put(
+    "/api/mot-de-passe",
+    verifierConnexion,
+    async (req, res) => {
+        try {
+            const { ancienMotDePasse, nouveauMotDePasse } = req.body;
+
+            if (
+                typeof ancienMotDePasse !== "string" ||
+                typeof nouveauMotDePasse !== "string" ||
+                !ancienMotDePasse ||
+                nouveauMotDePasse.length < 8 ||
+                Buffer.byteLength(nouveauMotDePasse, "utf8") > 72
+            ) {
+                return res.status(400).json({
+                    error: "Données invalides. Le nouveau mot de passe doit contenir au moins 8 caractères et ne pas dépasser 72 octets."
+                });
+            }
+
+            const utilisateurId = req.session.utilisateur.id;
+
+            // Récupérer le mot de passe actuellement enregistré
+            const [utilisateurs] = await db.query(
+                `SELECT password_hash
+                 FROM utilisateurs
+                 WHERE id = ? AND actif = TRUE
+                 LIMIT 1`,
+                [utilisateurId]
+            );
+
+            if (utilisateurs.length === 0) {
+                return res.status(404).json({
+                    error: "Compte utilisateur introuvable ou désactivé."
+                });
+            }
+
+            // Vérifier l'ancien mot de passe
+            const ancienMotDePasseValide = await bcrypt.compare(
+                ancienMotDePasse,
+                utilisateurs[0].password_hash
+            );
+
+            if (!ancienMotDePasseValide) {
+                return res.status(401).json({
+                    error: "Le mot de passe actuel est incorrect."
+                });
+            }
+
+            // Empêcher de réutiliser le même mot de passe
+            if (ancienMotDePasse === nouveauMotDePasse) {
+                return res.status(400).json({
+                    error: "Le nouveau mot de passe doit être différent de l'ancien."
+                });
+            }
+
+            // Hasher le nouveau mot de passe
+            const nouveauHash = await bcrypt.hash(
+                nouveauMotDePasse,
+                12
+            );
+
+            // Mettre à jour uniquement le compte connecté
+            const [resultat] = await db.query(
+                `UPDATE utilisateurs
+                 SET password_hash = ?
+                 WHERE id = ? AND actif = TRUE`,
+                [nouveauHash, utilisateurId]
+            );
+
+            if (resultat.affectedRows === 0) {
+                return res.status(404).json({
+                    error: "Impossible de modifier le mot de passe du compte."
+                });
+            }
+
+            return res.json({
+                message: "Votre mot de passe a été modifié avec succès."
+            });
+
+        } catch (error) {
+            console.error(
+                "Erreur lors du changement de mot de passe :",
+                error
+            );
+
+            return res.status(500).json({
+                error: "Impossible de modifier le mot de passe."
+            });
+        }
+    }
+);
+
 // Vérifier la session en cours
 app.get("/api/session", (req, res) => {
     if (!req.session.utilisateur) {
@@ -690,6 +786,129 @@ app.post(
             res.status(500).json({
                 error: "Impossible de créer l'affichage."
             });
+        }
+    }
+);
+
+// Modifier plusieurs préférences d'affichage en une seule fois
+app.put(
+    "/api/preferences-affichage",
+    verifierConnexion,
+    async (req, res) => {
+        const { preferences } = req.body;
+
+        if (!Array.isArray(preferences)) {
+            return res.status(400).json({
+                error: "La liste des préférences est invalide."
+            });
+        }
+
+        const variablesVues = new Set();
+
+        for (const preference of preferences) {
+            const variableId = Number(preference.variable_id);
+            const ordre = Number(preference.ordre_affichage);
+
+            if (
+                !Number.isInteger(variableId) ||
+                variableId <= 0 ||
+                variablesVues.has(variableId) ||
+                ![true, false, 0, 1].includes(preference.visible) ||
+                !typesAffichageAutorises.includes(
+                    preference.type_affichage
+                ) ||
+                !Number.isInteger(ordre) ||
+                ordre < 0
+            ) {
+                return res.status(400).json({
+                    error: "Une ou plusieurs préférences sont invalides."
+                });
+            }
+
+            variablesVues.add(variableId);
+        }
+
+        const connexion = await db.getConnection();
+
+        try {
+            await connexion.beginTransaction();
+
+            const utilisateurId = req.session.utilisateur.id;
+
+            for (const preference of preferences) {
+                const variableId = Number(preference.variable_id);
+
+                // Vérifier que la variable existe
+                const [variables] = await connexion.query(
+                    "SELECT id FROM variables WHERE id = ?",
+                    [variableId]
+                );
+
+                if (variables.length === 0) {
+                    await connexion.rollback();
+
+                    return res.status(404).json({
+                        error: `La variable ${variableId} est introuvable.`
+                    });
+                }
+
+                // Modifier uniquement la préférence de cet utilisateur
+                const [resultat] = await connexion.query(
+                    `UPDATE preferences_affichage
+                     SET
+                        visible = ?,
+                        type_affichage = ?,
+                        ordre_affichage = ?
+                     WHERE variable_id = ?
+                       AND utilisateur_id = ?`,
+                    [
+                        preference.visible ? 1 : 0,
+                        preference.type_affichage,
+                        Number(preference.ordre_affichage),
+                        variableId,
+                        utilisateurId
+                    ]
+                );
+
+                if (resultat.affectedRows === 0) {
+                    const [existantes] = await connexion.query(
+                        `SELECT id
+                         FROM preferences_affichage
+                         WHERE variable_id = ?
+                           AND utilisateur_id = ?`,
+                        [variableId, utilisateurId]
+                    );
+
+                    if (existantes.length === 0) {
+                        await connexion.rollback();
+
+                        return res.status(404).json({
+                            error: `Aucune préférence trouvée pour la variable ${variableId}.`
+                        });
+                    }
+                }
+            }
+
+            await connexion.commit();
+
+            return res.json({
+                message: "Préférences enregistrées avec succès."
+            });
+
+        } catch (error) {
+            await connexion.rollback();
+
+            console.error(
+                "Erreur d'enregistrement des préférences :",
+                error
+            );
+
+            return res.status(500).json({
+                error: "Impossible d'enregistrer les préférences."
+            });
+
+        } finally {
+            connexion.release();
         }
     }
 );

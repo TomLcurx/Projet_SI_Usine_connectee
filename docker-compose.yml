@@ -1,13 +1,14 @@
+
 services:
   db:
     image: mariadb:11.4
     container_name: supervision_db
     restart: unless-stopped
     environment:
-      MARIADB_ROOT_PASSWORD: root_dev_password
-      MARIADB_DATABASE: supervision
-      MARIADB_USER: supervision
-      MARIADB_PASSWORD: supervision_dev_password
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${MARIADB_DATABASE}
+      MARIADB_USER: ${MARIADB_USER}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
     volumes:
       - mariadb_data:/var/lib/mysql
       - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
@@ -21,16 +22,16 @@ services:
     build:
       context: ./backend
     container_name: supervision_backend
-    env_file:
-      - ./backend/.env
     restart: unless-stopped
     environment:
       PORT: 3000
       DB_HOST: db
       DB_PORT: 3306
-      DB_USER: supervision
-      DB_PASSWORD: supervision_dev_password
-      DB_NAME: supervision
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME}
+      SESSION_SECRET: ${SESSION_SECRET}
+      ADMIN_CREATION_SECRET: ${ADMIN_CREATION_SECRET}
     ports:
       - "3000:3000"
     depends_on:

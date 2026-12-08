@@ -43,6 +43,27 @@ async function envoyerRequete(url, options = {}) {
     return donnees;
 }
 
+// Gestion du lien réservé aux administrateurs
+const liensAdministration = document.querySelectorAll(
+    "[data-admin-only]"
+);
+
+if (liensAdministration.length > 0) {
+    envoyerRequete("/api/session")
+        .then(({ utilisateur }) => {
+            const estAdministrateur =
+                utilisateur?.role === "admin";
+
+            liensAdministration.forEach(lien => {
+                lien.hidden = !estAdministrateur;
+            });
+        })
+        .catch(() => {
+            liensAdministration.forEach(lien => {
+                lien.hidden = true;
+            });
+        });
+}
 
 function afficherMessage(element, texte, erreur = false) {
     if (!element) return;
@@ -353,14 +374,15 @@ async function initialiserDashboard() {
                     : utilisateur.role;
 
     } catch (erreur) {
-        if (erreur.message.includes("401")) {
-            window.location.replace("../index.html");
+        if (Number(erreur.status) === 401) {
+            window.location.href = "../index.html";
             return;
         }
 
         nomUtilisateur.textContent = "Session indisponible";
         roleUtilisateur.textContent = "Vérifiez le serveur";
         console.error("Erreur de session :", erreur);
+        return;
     }
 
     // État du serveur.
@@ -398,6 +420,7 @@ async function initialiserDashboard() {
         if (!horodatage) {
             element.textContent = "Aucune mesure reçue";
             element.classList.add("mesure-perimee");
+            element.hidden = false;
             return;
         }
 
@@ -409,6 +432,8 @@ async function initialiserDashboard() {
         );
         const mesurePerimee = !Number.isFinite(date.getTime()) || age > intervalleMax;
         element.classList.toggle("mesure-perimee", mesurePerimee);
+        element.hidden =
+            element.dataset.typeAffichage === "valeur" && !mesurePerimee;
         element.textContent = `Dernier relevé : ${Number.isFinite(date.getTime())
             ? date.toLocaleString("fr-FR")
             : "date inconnue"}${mesurePerimee ? " · automate hors ligne" : ""}`;
@@ -419,17 +444,24 @@ async function initialiserDashboard() {
         actualisationMesuresEnCours = true;
 
         try {
-            const [variables, preferences, automates, reglagesJauges] = await Promise.all([
+            const [variables, preferences, automates, reglagesJauges, taillesAffichages] = await Promise.all([
                 envoyerRequete("/api/variables"),
                 envoyerRequete("/api/preferences-affichage"),
                 envoyerRequete("/api/automates"),
-                envoyerRequete("/api/jauges")
+                envoyerRequete("/api/jauges"),
+                envoyerRequete("/api/tailles-affichage")
             ]);
 
             const reglagesJaugesParId = new Map(
                 reglagesJauges.map(reglage => [
                     Number(reglage.preference_id),
                     reglage
+                ])
+            );
+            const taillesAffichagesParId = new Map(
+                taillesAffichages.map(reglage => [
+                    Number(reglage.preference_id),
+                    reglage.taille
                 ])
             );
 
@@ -485,6 +517,10 @@ async function initialiserDashboard() {
                     reglage.borne_min,
                     reglage.borne_max,
                     reglage.seuil_avertissement_pct
+                ]),
+                tailles: taillesAffichages.map(reglage => [
+                    reglage.preference_id,
+                    reglage.taille
                 ])
             });
 
@@ -517,7 +553,13 @@ async function initialiserDashboard() {
                 if (!variable) continue;
 
                 const carte = document.createElement("article");
-                carte.className = "carte-mesure";
+                const type = affichage.type_affichage;
+                const tailleDemandee =
+                    taillesAffichagesParId.get(Number(affichage.id)) || "auto";
+                const tailleEffective = tailleDemandee === "auto"
+                    ? type === "graphique" ? "large" : "compact"
+                    : tailleDemandee;
+                carte.className = `carte-mesure taille-affichage-${tailleEffective}`;
 
                 const titre = document.createElement("h3");
                 titre.textContent =
@@ -546,10 +588,9 @@ async function initialiserDashboard() {
                 const actualite = document.createElement("small");
                 actualite.className = "date-mesure";
                 actualite.dataset.fraicheurVariable = String(variable.id);
+                actualite.dataset.typeAffichage = type;
                 actualiserEtiquetteFraicheur(actualite, variable);
                 carte.append(titre, valeur, actualite);
-
-                const type = affichage.type_affichage;
 
                 if (type === "valeur") {
                     carte.classList.add("affichage-valeur");
@@ -892,244 +933,47 @@ if (boutonDeconnexion) {
     });
 }
 
-/* ==========================================
-   PAGE PARAMÈTRES DU DASHBOARD
-   ========================================== */
+/* =====================================================
+   PAGE PARAMÈTRES DU COMPTE
+===================================================== */
 
-const listePreferences = document.querySelector("#liste-preferences");
+const formulaireMotDePasse = document.querySelector(
+    "#formulaire-mot-de-passe"
+);
 
-if (listePreferences) {
+if (formulaireMotDePasse) {
     initialiserPageParametres();
 }
 
 async function initialiserPageParametres() {
-    const message = document.querySelector("#message-parametres");
-    const boutonEnregistrer = document.querySelector("#bouton-enregistrer-preferences");
+    const message = document.querySelector("#message-mot-de-passe");
 
     try {
-        // 1. Récupérer les informations de l'utilisateur connecté
         const session = await envoyerRequete("/api/session");
+        const utilisateur = session.utilisateur;
 
-        if (session.utilisateur) {
-            const nom = document.querySelector("#nom-utilisateur");
-            const role = document.querySelector("#role-utilisateur");
+        const roles = {
+            admin: "Administrateur",
+            operateur: "Opérateur",
+            utilisateur: "Utilisateur"
+        };
 
-            if (nom) {
-                nom.textContent = session.utilisateur.identifiant;
-            }
-
-            if (role) {
-                const roles = {
-                    admin: "Administrateur",
-                    operateur: "Opérateur",
-                    utilisateur: "Utilisateur"
-                };
-
-                role.textContent =
-                    roles[session.utilisateur.role] ||
-                    session.utilisateur.role;
-            }
+        // Informations dans l'en-tête
+        if (nomUtilisateur) {
+            nomUtilisateur.textContent = utilisateur.identifiant;
         }
 
-        // 2. Récupérer les variables disponibles
-        const variables = await envoyerRequete("/api/variables");
-
-        // 3. Récupérer les préférences déjà enregistrées
-        const preferences = await envoyerRequete(
-            "/api/preferences-affichage"
-        );
-
-        // Associer chaque préférence à son identifiant de variable
-        const preferencesParVariable = new Map(
-            preferences.map(preference => [
-                Number(preference.variable_id),
-                preference
-            ])
-        );
-
-        // Préparer la liste des variables à afficher
-        listePreferences.replaceChildren();
-
-        if (variables.length === 0) {
-            message.textContent =
-                "Aucune variable disponible. Configure d'abord un automate et ses variables.";
-            boutonEnregistrer.disabled = true;
-            return;
+        if (roleUtilisateur) {
+            roleUtilisateur.textContent =
+                roles[utilisateur.role] || utilisateur.role;
         }
 
-        // 4. Créer une ligne de réglages pour chaque variable
-        variables.forEach((variable, index) => {
-            const preference = preferencesParVariable.get(
-                Number(variable.id)
-            );
+        // Informations dans la section Mon compte
+        document.querySelector("#parametres-identifiant").textContent =
+            utilisateur.identifiant;
 
-            const ligne = document.createElement("div");
-            ligne.className = "ligne-preference";
-            ligne.dataset.variableId = variable.id;
-
-            // Informations de la variable
-            const infos = document.createElement("div");
-            infos.className = "infos-variable";
-
-            const nomVariable = document.createElement("strong");
-            nomVariable.textContent = variable.nom;
-
-            const detailsVariable = document.createElement("small");
-            detailsVariable.textContent =
-                "Registre " + variable.adresse_registre +
-                (variable.unite ? " · " + variable.unite : "");
-
-            infos.append(nomVariable, detailsVariable);
-
-            // Choix de la visibilité
-            const labelVisibilite = document.createElement("label");
-            labelVisibilite.className =
-                "champ-preference champ-visibilite";
-            labelVisibilite.textContent = "Afficher";
-
-            const checkbox = document.createElement("input");
-            checkbox.type = "checkbox";
-            checkbox.className = "preference-visible";
-            checkbox.checked = preference
-                ? Boolean(preference.visible)
-                : true;
-
-            labelVisibilite.appendChild(checkbox);
-
-            // Choix du type d'affichage
-            const labelType = document.createElement("label");
-            labelType.className = "champ-preference";
-            labelType.textContent = "Type d'affichage";
-
-            const selectType = document.createElement("select");
-            selectType.className = "preference-type";
-
-            const typesAffichage = [
-                { valeur: "valeur", texte: "Valeur simple" },
-                { valeur: "carte", texte: "Carte" },
-                { valeur: "jauge", texte: "Jauge" },
-                { valeur: "graphique", texte: "Graphique" }
-            ];
-
-            typesAffichage.forEach(type => {
-                const option = document.createElement("option");
-                option.value = type.valeur;
-                option.textContent = type.texte;
-                selectType.appendChild(option);
-            });
-
-            selectType.value = preference
-                ? preference.type_affichage
-                : "carte";
-
-            labelType.appendChild(selectType);
-
-            // Choix de l'ordre d'affichage
-            const labelOrdre = document.createElement("label");
-            labelOrdre.className = "champ-preference";
-            labelOrdre.textContent = "Ordre d'affichage";
-
-            const inputOrdre = document.createElement("input");
-            inputOrdre.type = "number";
-            inputOrdre.className = "preference-ordre";
-            inputOrdre.min = "0";
-            inputOrdre.step = "1";
-            inputOrdre.required = true;
-            inputOrdre.value = preference
-                ? preference.ordre_affichage
-                : index + 1;
-
-            labelOrdre.appendChild(inputOrdre);
-
-            ligne.append(
-                infos,
-                labelVisibilite,
-                labelType,
-                labelOrdre
-            );
-
-            listePreferences.appendChild(ligne);
-        });
-
-        message.textContent =
-            "Modifie les options ci-dessous, puis enregistre tes préférences.";
-
-        boutonEnregistrer.disabled = false;
-
-        // 5. Enregistrer les préférences de l'utilisateur
-        boutonEnregistrer.addEventListener("click", async () => {
-            const lignes = listePreferences.querySelectorAll(
-                ".ligne-preference"
-            );
-
-            const nouvellesPreferences = [];
-            let formulaireValide = true;
-
-            lignes.forEach(ligne => {
-                const champOrdre = ligne.querySelector(
-                    ".preference-ordre"
-                );
-
-                const ordre = Number(champOrdre.value);
-
-                if (
-                    champOrdre.value.trim() === "" ||
-                    !Number.isInteger(ordre) ||
-                    ordre < 0
-                ) {
-                    champOrdre.setCustomValidity(
-                        "Saisis un nombre entier positif ou nul."
-                    );
-                    champOrdre.reportValidity();
-                    formulaireValide = false;
-                    return;
-                }
-
-                champOrdre.setCustomValidity("");
-
-                nouvellesPreferences.push({
-                    variable_id: Number(ligne.dataset.variableId),
-                    visible: ligne.querySelector(
-                        ".preference-visible"
-                    ).checked,
-                    type_affichage: ligne.querySelector(
-                        ".preference-type"
-                    ).value,
-                    ordre_affichage: ordre
-                });
-            });
-
-            if (!formulaireValide) {
-                message.textContent =
-                    "Vérifie les ordres d'affichage avant d'enregistrer.";
-                return;
-            }
-
-            boutonEnregistrer.disabled = true;
-            message.textContent = "Enregistrement en cours...";
-
-            try {
-                const resultat = await envoyerRequete(
-                    "/api/preferences-affichage",
-                    {
-                        method: "PUT",
-                        body: JSON.stringify({
-                            preferences: nouvellesPreferences
-                        })
-                    }
-                );
-
-                message.textContent =
-                    resultat.message ||
-                    "Préférences enregistrées avec succès.";
-            } catch (erreur) {
-                message.textContent =
-                    "Erreur lors de l'enregistrement : " +
-                    erreur.message;
-            } finally {
-                boutonEnregistrer.disabled = false;
-            }
-        });
+        document.querySelector("#parametres-role").textContent =
+            roles[utilisateur.role] || utilisateur.role;
 
     } catch (erreur) {
         console.error(
@@ -1137,11 +981,103 @@ async function initialiserPageParametres() {
             erreur
         );
 
-        message.textContent =
-            "Impossible de charger les paramètres : " +
-            erreur.message;
+        if (message) {
+            message.textContent =
+                "Impossible de charger les informations du compte.";
+        }
+
+        if (Number(erreur.status) === 401) {
+            window.location.href = "../index.html";
+            return;
+        }
+
+        return;
     }
+
+    // Gestion du changement de mot de passe
+    formulaireMotDePasse.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const ancienMotDePasse = document.querySelector(
+            "#ancien-mot-de-passe"
+        ).value;
+
+        const nouveauMotDePasse = document.querySelector(
+            "#nouveau-mot-de-passe"
+        ).value;
+
+        const confirmationMotDePasse = document.querySelector(
+            "#confirmation-mot-de-passe"
+        ).value;
+
+        const bouton = document.querySelector(
+            "#bouton-modifier-mot-de-passe"
+        );
+
+        if (nouveauMotDePasse.length < 8) {
+            afficherMessage(
+                message,
+                "Le nouveau mot de passe doit contenir au moins 8 caractères.",
+                true
+            );
+            return;
+        }
+
+        if (new TextEncoder().encode(nouveauMotDePasse).length > 72) {
+            afficherMessage(
+                message,
+                "Le nouveau mot de passe ne doit pas dépasser 72 octets.",
+                true
+            );
+            return;
+        }
+
+        if (nouveauMotDePasse !== confirmationMotDePasse) {
+            afficherMessage(
+                message,
+                "Les deux nouveaux mots de passe ne correspondent pas.",
+                true
+            );
+            return;
+        }
+
+        bouton.disabled = true;
+        bouton.textContent = "Modification en cours...";
+
+        try {
+            const resultat = await envoyerRequete(
+                "/api/mot-de-passe",
+                {
+                    method: "PUT",
+                    body: JSON.stringify({
+                        ancienMotDePasse,
+                        nouveauMotDePasse
+                    })
+                }
+            );
+
+            afficherMessage(
+                message,
+                resultat.message ||
+                    "Mot de passe modifié avec succès."
+            );
+
+            formulaireMotDePasse.reset();
+
+        } catch (erreur) {
+            afficherMessage(
+                message,
+                `Erreur : ${erreur.message}`,
+                true
+            );
+
+        } finally {
+            bouton.disabled = false;
+            bouton.textContent = "Modifier mon mot de passe";
+        }
+    });
 }
+
 
 /* =====================================================
    PAGE PERSONNALISATION : AFFICHAGES INDÉPENDANTS
@@ -1158,6 +1094,7 @@ async function initialiserPersonnalisation() {
     const champTitre = document.querySelector("#affichage-titre");
     const champVariable = document.querySelector("#affichage-variable");
     const champType = document.querySelector("#affichage-type");
+    const champTaille = document.querySelector("#affichage-taille");
     const champPeriode = document.querySelector("#affichage-periode");
     const blocReglagesJauge = document.querySelector("#reglages-jauge");
     const champBorneMin = document.querySelector("#affichage-borne-min");
@@ -1175,6 +1112,7 @@ async function initialiserPersonnalisation() {
 
     let affichages = [];
     let reglagesJauges = [];
+    let taillesAffichages = [];
 
     function actualiserChampsJauge() {
         const jaugeSelectionnee = champType.value === "jauge";
@@ -1240,9 +1178,10 @@ async function initialiserPersonnalisation() {
 
         async function chargerAffichages() {
             try {
-                [affichages, reglagesJauges] = await Promise.all([
+                [affichages, reglagesJauges, taillesAffichages] = await Promise.all([
                     envoyerRequete("/api/preferences-affichage"),
-                    envoyerRequete("/api/jauges")
+                    envoyerRequete("/api/jauges"),
+                    envoyerRequete("/api/tailles-affichage")
                 ]);
 
                 liste.replaceChildren();
@@ -1276,6 +1215,7 @@ async function initialiserPersonnalisation() {
                     details.textContent =
                         `Variable : ${affichage.nom_variable} · ` +
                         `Type : ${affichage.type_affichage} · ` +
+                        `Taille : ${taillesAffichages.find(taille => Number(taille.preference_id) === Number(affichage.id))?.taille || "auto"} · ` +
                         `Période : ${affichage.periode_minutes} min · ` +
                         `Ordre : ${affichage.ordre_affichage} · ` +
                         (affichage.visible ? "Visible" : "Masqué");
@@ -1295,6 +1235,9 @@ async function initialiserPersonnalisation() {
                         champTitre.value = affichage.titre || "";
                         champVariable.value = String(affichage.variable_id);
                         champType.value = affichage.type_affichage;
+                        champTaille.value = taillesAffichages.find(
+                            taille => Number(taille.preference_id) === Number(affichage.id)
+                        )?.taille || "auto";
                         champPeriode.value = affichage.periode_minutes;
                         const reglageJauge = reglagesJauges.find(
                             reglage => Number(reglage.preference_id) === Number(affichage.id)
@@ -1371,6 +1314,7 @@ async function initialiserPersonnalisation() {
         function reinitialiserFormulaire() {
             formulaireAffichage.reset();
             champId.value = "";
+            champTaille.value = "auto";
             champPeriode.value = "60";
             champBorneMin.value = "";
             champBorneMax.value = "";
@@ -1469,8 +1413,13 @@ async function initialiserPersonnalisation() {
                     body: JSON.stringify(donnees)
                 });
 
+                const preferenceId = id || resultat.id;
+                await envoyerRequete(`/api/tailles-affichage/${preferenceId}`, {
+                    method: "PUT",
+                    body: JSON.stringify({ taille: champTaille.value })
+                });
+
                 if (reglageJauge) {
-                    const preferenceId = id || resultat.id;
                     await envoyerRequete(`/api/jauges/${preferenceId}`, {
                         method: "PUT",
                         body: JSON.stringify(reglageJauge)
@@ -1504,8 +1453,9 @@ async function initialiserPersonnalisation() {
             true
         );
 
-        if (erreur.message.includes("401")) {
-            window.location.replace("../index.html");
+        if (Number(erreur.status) === 401) {
+            window.location.href = "../index.html";
+            return;
         }
     }
 }
@@ -2076,8 +2026,9 @@ async function initialiserGestionUtilisateurs() {
     } catch (erreur) {
         afficherMessage(message, erreur.message, true);
 
-        if (erreur.message.includes("401")) {
-            window.location.replace("../index.html");
+        if (Number(erreur.status) === 401) {
+            window.location.href = "../index.html";
+            return;
         }
     }
 }
@@ -2240,6 +2191,52 @@ async function initialiserConfigurationIndustrielle() {
                         formulaireVariable.scrollIntoView({ behavior: "smooth", block: "center" });
                     });
                     bloc.appendChild(boutonModifier);
+
+                    // Bouton de désactivation de la variable
+                    const boutonDesactiver = document.createElement("button");
+                    boutonDesactiver.type = "button";
+                    boutonDesactiver.className = "bouton-secondaire";
+                    boutonDesactiver.textContent = variable.actif
+                        ? "Désactiver"
+                        : "Déjà désactivée";
+                    boutonDesactiver.disabled = !variable.actif;
+
+                    boutonDesactiver.addEventListener("click", async () => {
+                        if (!confirm(
+                            `Désactiver la variable "${variable.nom}" ?\n\n` +
+                            "Elle ne sera plus acquise, mais son historique sera conservé."
+                        )) {
+                            return;
+                        }
+
+                        boutonDesactiver.disabled = true;
+
+                        try {
+                            const resultat = await envoyerRequete(
+                                `/api/automates/${automate.id}/variables/${variable.id}`,
+                                { method: "DELETE" }
+                            );
+
+                            afficherMessage(
+                                messageListe,
+                                resultat.message
+                            );
+
+                            await chargerConfigurations();
+
+                        } catch (erreur) {
+                            afficherMessage(
+                                messageListe,
+                                `Erreur : ${erreur.message}`,
+                                true
+                            );
+
+                            boutonDesactiver.disabled = false;
+                        }
+                    });
+
+                    bloc.appendChild(boutonDesactiver);
+
                 }
                 if (variables.length === 0) {
                     const vide = document.createElement("small");
@@ -2337,8 +2334,9 @@ async function initialiserConfigurationIndustrielle() {
         await chargerConfigurations();
     } catch (erreur) {
         afficherMessage(messageListe, erreur.message, true);
-        if (erreur.message.includes("401")) {
-            window.location.replace("../index.html");
+        if (Number(erreur.status) === 401) {
+            window.location.href = "../index.html";
+            return;
         }
     }
 }

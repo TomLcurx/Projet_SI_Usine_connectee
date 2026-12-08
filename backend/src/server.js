@@ -4,6 +4,7 @@ const app = require("./app");
 const { lireAutomates } = require("./poller");
 const historiqueRoutes = require("./historique.route");
 const jaugeRoutes = require("../routes/jauge.route");
+const tailleAffichageRoutes = require("../routes/taille-affichage.route");
 const db = require("./config");
 
 const PORT = process.env.PORT || 3000;
@@ -27,7 +28,23 @@ async function demarrerServeur() {
         )
     `);
 
+    // Stockage séparé et additif des tailles d'affichage personnalisées.
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS preferences_tailles_affichage (
+            preference_id INT NOT NULL PRIMARY KEY,
+            taille ENUM('auto', 'compact', 'standard', 'large', 'plein')
+                NOT NULL DEFAULT 'auto',
+            date_modification TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+            CONSTRAINT fk_tailles_affichage_preference
+                FOREIGN KEY (preference_id)
+                REFERENCES preferences_affichage(id)
+                ON DELETE CASCADE
+        )
+    `);
+
     app.use("/api/jauges", jaugeRoutes);
+    app.use("/api/tailles-affichage", tailleAffichageRoutes);
 
     app.listen(PORT, "0.0.0.0", () => {
         console.log(`Serveur démarré sur le port ${PORT}`);
@@ -38,6 +55,6 @@ async function demarrerServeur() {
 }
 
 demarrerServeur().catch(error => {
-    console.error("Impossible de préparer le schéma des jauges :", error);
+    console.error("Impossible de préparer le schéma des affichages :", error);
     process.exitCode = 1;
 });

@@ -459,4 +459,68 @@ router.put("/:automateId/variables/:variableId", verifierAdmin, async (req, res)
 });
 
 
+/**
+ * DELETE /api/automates/:automateId/variables/:variableId
+ * Désactiver une variable sans supprimer son historique.
+ */
+router.delete(
+    "/:automateId/variables/:variableId",
+    verifierAdmin,
+    async (req, res) => {
+        try {
+            const automateId = Number(req.params.automateId);
+            const variableId = Number(req.params.variableId);
+
+            if (
+                !Number.isInteger(automateId) || automateId <= 0 ||
+                !Number.isInteger(variableId) || variableId <= 0
+            ) {
+                return res.status(400).json({
+                    error: "Identifiants invalides."
+                });
+            }
+
+            const [variables] = await db.query(
+                `SELECT id, nom, actif
+                 FROM variables
+                 WHERE id = ? AND automate_id = ?`,
+                [variableId, automateId]
+            );
+
+            if (variables.length === 0) {
+                return res.status(404).json({
+                    error: "Variable introuvable pour cet automate."
+                });
+            }
+
+            if (!variables[0].actif) {
+                return res.json({
+                    message: "Cette variable est déjà désactivée."
+                });
+            }
+
+            await db.query(
+                `UPDATE variables
+                 SET actif = FALSE
+                 WHERE id = ? AND automate_id = ?`,
+                [variableId, automateId]
+            );
+
+            return res.json({
+                message: "Variable désactivée. Son historique a été conservé."
+            });
+
+        } catch (error) {
+            console.error(
+                "Erreur de désactivation de la variable :",
+                error
+            );
+
+            return res.status(500).json({
+                error: "Impossible de désactiver la variable."
+            });
+        }
+    }
+);
+
 module.exports = router;
