@@ -424,7 +424,7 @@ async function initialiserDashboard() {
         const cle = `dashboard:graphique:${id}`;
         let enregistre = {};
         try {
-            enregistre = JSON.parse(localStorage.getItem(cle) || "{}");
+            enregistre = JSON.parse(localStorage.getItem(cle) || "{}") ?? {};
         } catch {
             enregistre = {};
         }
@@ -442,15 +442,19 @@ async function initialiserDashboard() {
                 dureeMinutes >= 1 && dureeMinutes <= 525600
                 ? dureeMinutes
                 : periodeParDefaut,
-            minY: Number.isFinite(minY) ? minY : null,
-            maxY: Number.isFinite(maxY) ? maxY : null
+            minY: affichage.mode_axe_y ? affichage.minimum_axe_y : Number.isFinite(minY) ? minY : null,
+            maxY: affichage.mode_axe_y ? affichage.maximum_axe_y : Number.isFinite(maxY) ? maxY : null
         };
         etatsGraphiques.set(id, etat);
         return etat;
     }
 
     function enregistrerEtatGraphique(id, etat) {
-        localStorage.setItem(`dashboard:graphique:${Number(id)}`, JSON.stringify(etat));
+        try {
+            localStorage.setItem(`dashboard:graphique:${Number(id)}`, JSON.stringify(etat));
+        } catch {
+            // Le réglage de l’axe Y reste enregistré côté serveur.
+        }
     }
 
     function formaterValeurGraphique(valeur) {
@@ -620,8 +624,7 @@ async function initialiserDashboard() {
                 (point.horodatage - debutFenetre) / dureeMs * largeur;
             const yBrut = margeHaut + hauteur -
                 (point.valeur - min) / (max - min) * hauteur;
-            const y = Math.max(margeHaut, Math.min(margeHaut + hauteur, yBrut));
-            return `${x},${y}`;
+            return `${x},${yBrut}`;
         }).join(" ");
         const ligne = creerElementGraphique("polyline", {
             points: coordonnees,
@@ -661,6 +664,25 @@ async function initialiserDashboard() {
         };
     }
 
+    function dessinerGraphique(carte, variable, affichage, etat) {
+        const points = carte._pointsGraphique;
+        if (!points) return;
+
+        const zone = carte.querySelector(".zone-svg-graphique");
+        const legende = carte.querySelector(".legende-graphique");
+        const rendu = creerSvgGraphique(points, affichage, variable.unite || "", etat);
+        if (rendu.svg) {
+            zone.replaceChildren(rendu.svg);
+            legende.textContent = rendu.legende;
+        } else {
+            const message = document.createElement("p");
+            message.className = "message";
+            message.textContent = rendu.message;
+            zone.replaceChildren(message);
+            legende.textContent = `${etat.dureeMinutes} dernières minutes`;
+        }
+    }
+
     async function chargerGraphique(carte, variable, affichage, etat) {
         const zone = carte.querySelector(".zone-svg-graphique");
         const legende = carte.querySelector(".legende-graphique");
@@ -678,17 +700,8 @@ async function initialiserDashboard() {
                 valeur: Number(mesure.valeur),
                 date: mesure.date_mesure
             })).filter(point => Number.isFinite(point.valeur));
-            const rendu = creerSvgGraphique(points, affichage, variable.unite || "", etat);
-            if (rendu.svg) {
-                zone.replaceChildren(rendu.svg);
-                legende.textContent = rendu.legende;
-            } else {
-                const message = document.createElement("p");
-                message.className = "message";
-                message.textContent = rendu.message;
-                zone.replaceChildren(message);
-                legende.textContent = `${etat.dureeMinutes} dernières minutes`;
-            }
+            carte._pointsGraphique = points;
+            dessinerGraphique(carte, variable, affichage, etat);
             return true;
         } catch (erreur) {
             if (carte._revisionGraphique !== revision) return false;
@@ -1202,69 +1215,93 @@ async function initialiserDashboard() {
 
                     const formulaireReglages = document.createElement("form");
                     formulaireReglages.className = "form-reglages-carte";
-                    formulaireReglages.innerHTML =
-                        "<label>Durée affichée sur l’axe X (minutes)" +
-                            "<input name=\"duree\" type=\"number\" min=\"1\" max=\"525600\" step=\"1\" required>" +
-                        "</label>" +
-                        "<label>Minimum Y <span>(vide = automatique)</span>" +
-                            "<input name=\"min\" type=\"number\" step=\"any\" placeholder=\"Auto\">" +
-                        "</label>" +
-                        "<label>Maximum Y <span>(vide = automatique)</span>" +
-                            "<input name=\"max\" type=\"number\" step=\"any\" placeholder=\"Auto\">" +
-                        "</label>" +
-                        "<div class=\"actions-reglages-carte\">" +
-                            "<button type=\"submit\">Appliquer</button>" +
-                            "<button type=\"button\" class=\"bouton-secondaire\" data-auto>Y automatique</button>" +
-                        "</div>" +
-                        "<small class=\"statut-reglages\" aria-live=\"polite\"></small>";
-                    formulaireReglages.elements.namedItem("duree").value =
-                        String(etatGraphique.dureeMinutes);
-                    formulaireReglages.elements.namedItem("min").value =
-                        etatGraphique.minY ?? "";
-                    formulaireReglages.elements.namedItem("max").value =
-                        etatGraphique.maxY ?? "";
+                    formulaireReglages.innerHTML = `
+                        <label>Durée affichée sur l’axe X (minutes)
+                            <input name="duree" type="number" min="1" max="525600" step="1" required>
+                        </label>
+                        <label>Échelle verticale
+                            <select name="mode">
+                                <option value="auto">Automatique</option>
+                                <option value="manuel">Manuelle</option>
+                            </select>
+                        </label>
+                        <label>Minimum Y <input name="min" type="number" step="any"></label>
+                        <label>Maximum Y <input name="max" type="number" step="any"></label>
+                        <div class="actions-reglages-carte">
+                            <button type="submit">Appliquer</button>
+                            <button type="button" class="bouton-secondaire" data-auto>Rétablir l’échelle automatique</button>
+                        </div>
+                        <small class="statut-reglages" aria-live="polite"></small>`;
+                    const champDuree = formulaireReglages.elements.namedItem("duree");
+                    const champMode = formulaireReglages.elements.namedItem("mode");
+                    const champMin = formulaireReglages.elements.namedItem("min");
+                    const champMax = formulaireReglages.elements.namedItem("max");
+                    const statut = formulaireReglages.querySelector(".statut-reglages");
 
-                    formulaireReglages.addEventListener("submit", async event => {
-                        event.preventDefault();
-                        const duree = Number(formulaireReglages.elements.namedItem("duree").value);
-                        const minTexte = formulaireReglages.elements.namedItem("min").value.trim();
-                        const maxTexte = formulaireReglages.elements.namedItem("max").value.trim();
-                        const min = minTexte === "" ? null : Number(minTexte);
-                        const max = maxTexte === "" ? null : Number(maxTexte);
-                        const statut = formulaireReglages.querySelector(".statut-reglages");
-                        if (!Number.isInteger(duree) || duree < 1 || duree > 525600 ||
-                            (min !== null && !Number.isFinite(min)) ||
-                            (max !== null && !Number.isFinite(max)) ||
-                            (min !== null && max !== null && min >= max)) {
-                            statut.textContent = "Vérifie la durée et les bornes Y : le minimum doit être inférieur au maximum.";
+                    champDuree.value = etatGraphique.dureeMinutes;
+                    champMode.value = etatGraphique.minY !== null || etatGraphique.maxY !== null
+                        ? "manuel"
+                        : "auto";
+                    champMin.value = etatGraphique.minY ?? "";
+                    champMax.value = etatGraphique.maxY ?? "";
+
+                    function actualiserBornes() {
+                        const automatique = champMode.value === "auto";
+                        champMin.disabled = champMax.disabled = automatique;
+                        champMin.required = champMax.required = !automatique;
+                    }
+                    champMode.addEventListener("change", actualiserBornes);
+                    actualiserBornes();
+
+                    async function appliquerEchelle(mode, duree) {
+                        const min = mode === "auto" ? null : champMin.valueAsNumber;
+                        const max = mode === "auto" ? null : champMax.valueAsNumber;
+                        if (mode === "manuel" &&
+                            (!Number.isFinite(min) || !Number.isFinite(max) ||
+                                min >= max || !Number.isFinite(max - min))) {
+                            statut.textContent = "Le minimum doit être inférieur au maximum.";
                             statut.classList.add("erreur-reglages");
                             return;
                         }
 
-                        etatGraphique.dureeMinutes = duree;
-                        etatGraphique.minY = min;
-                        etatGraphique.maxY = max;
-                        enregistrerEtatGraphique(affichage.id, etatGraphique);
-                        sousTitre.textContent = "Fenêtre glissante : " + duree + " dernières minutes";
-                        statut.textContent = "Réglages appliqués.";
+                        const controles = [...formulaireReglages.elements];
+                        controles.forEach(controle => { controle.disabled = true; });
                         statut.classList.remove("erreur-reglages");
-                        if (await chargerGraphique(carte, variable, affichage, etatGraphique)) {
-                            dernierReleveGraphiqueParId.set(Number(affichage.id), JSON.stringify([
-                                variable.date_derniere_mesure,
-                                variable.derniere_valeur
-                            ]));
+                        statut.textContent = "Enregistrement…";
+                        try {
+                            await envoyerRequete(`/api/preferences-affichage/${affichage.id}/axe-y`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ mode, min, max })
+                            });
+
+                            const dureeModifiee = duree !== etatGraphique.dureeMinutes;
+                            Object.assign(etatGraphique, { dureeMinutes: duree, minY: min, maxY: max });
+                            enregistrerEtatGraphique(affichage.id, etatGraphique);
+                            champMode.value = mode;
+                            champMin.value = min ?? "";
+                            champMax.value = max ?? "";
+                            sousTitre.textContent = `Fenêtre glissante : ${duree} dernières minutes`;
+                            statut.textContent = "Réglages enregistrés.";
+                            dessinerGraphique(carte, variable, affichage, etatGraphique);
+                            if (dureeModifiee || !carte._pointsGraphique) {
+                                await chargerGraphique(carte, variable, affichage, etatGraphique);
+                            }
+                        } catch (erreur) {
+                            statut.textContent = erreur.message;
+                            statut.classList.add("erreur-reglages");
+                        } finally {
+                            controles.forEach(controle => { controle.disabled = false; });
+                            actualiserBornes();
                         }
+                    }
+
+                    formulaireReglages.addEventListener("submit", event => {
+                        event.preventDefault();
+                        appliquerEchelle(champMode.value, champDuree.valueAsNumber);
                     });
 
-                    formulaireReglages.querySelector("[data-auto]").addEventListener("click", async () => {
-                        etatGraphique.minY = null;
-                        etatGraphique.maxY = null;
-                        formulaireReglages.elements.namedItem("min").value = "";
-                        formulaireReglages.elements.namedItem("max").value = "";
-                        enregistrerEtatGraphique(affichage.id, etatGraphique);
-                        formulaireReglages.querySelector(".statut-reglages").textContent =
-                            "Bornes Y réglées en automatique.";
-                        await chargerGraphique(carte, variable, affichage, etatGraphique);
+                    formulaireReglages.querySelector("[data-auto]").addEventListener("click", () => {
+                        appliquerEchelle("auto", etatGraphique.dureeMinutes);
                     });
                     panneauReglages.appendChild(formulaireReglages);
                     carte.appendChild(panneauReglages);

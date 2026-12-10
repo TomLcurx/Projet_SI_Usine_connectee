@@ -1008,7 +1008,8 @@ form select:focus {
     font-weight: 400;
 }
 
-.form-reglages-carte input {
+.form-reglages-carte input,
+.form-reglages-carte select {
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
