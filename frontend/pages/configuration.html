@@ -1,0 +1,111 @@
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configuration industrielle - Usine Connectée</title>
+    <link rel="stylesheet" href="../style.css">
+    <script src="../js/script.js" defer></script>
+</head>
+<body class="page-application">
+    <aside class="barre-laterale">
+        <div class="logo-usine">
+            <span>UC</span>
+            <div><strong>Usine Connectée</strong><small>Supervision industrielle</small></div>
+        </div>
+        <nav>
+            <a class="lien-navigation" href="dashboard.html">Tableau de bord</a>
+            <a class="lien-navigation" href="historique.html">Historique</a>
+            <a class="lien-navigation" href="personnalisation.html">Personnalisation</a>
+            <a class="lien-navigation" href="parametres.html">Paramètres</a>
+            <a class="lien-navigation actif" href="configuration.html">Gestion des automates</a>
+            <a class="lien-navigation" href="gestion-utilisateurs.html" data-admin-only hidden>Gestion des utilisateurs</a>
+        </nav>
+        <div class="bas-sidebar"><span>Projet étudiant</span><small>UniLaSalle Amiens</small></div>
+    </aside>
+
+    <main class="contenu-principal">
+        <header class="barre-superieure">
+            <div><h1>Configuration industrielle</h1><p>Automates, variables et acquisition Modbus</p></div>
+            <div class="actions-haut">
+                <div class="profil-utilisateur">
+                    <span class="icone-utilisateur">U</span>
+                    <div><strong id="nom-utilisateur">Utilisateur</strong><small id="role-utilisateur">Chargement...</small></div>
+                    <button id="bouton-deconnexion" class="bouton-secondaire" type="button">Déconnexion</button>
+                </div>
+            </div>
+        </header>
+
+        <section class="bienvenue">
+            <h2>Configurer la supervision</h2>
+            <p>Les nouvelles configurations sont ajoutées sans effacer les automates, variables ou mesures existants.</p>
+        </section>
+
+        <section class="section-tableau">
+            <div class="titre-section"><div><h2 id="titre-form-automate">Ajouter un automate</h2><p>Renseignez son adresse réseau et son identifiant Modbus.</p></div></div>
+            <form id="form-automate" class="formulaire-affichage">
+                <label for="automate-nom">Nom</label>
+                <input id="automate-nom" maxlength="100" required>
+                <label for="automate-ip">Adresse IP ou nom d’hôte</label>
+                <input id="automate-ip" maxlength="45" required>
+                <label for="automate-port">Port Modbus TCP</label>
+                <input id="automate-port" type="number" min="1" max="65535" value="502" required>
+                <label for="automate-unite">Identifiant Modbus</label>
+                <input id="automate-unite" type="number" min="0" max="255" value="1" required>
+                <label class="champ-case"><input id="automate-actif" type="checkbox" checked> Automate actif</label>
+                <button id="bouton-sauver-automate" class="bouton-principal" type="submit">Ajouter l’automate</button>
+                <button id="annuler-modification-automate" class="bouton-secondaire" type="button" hidden>Annuler la modification</button>
+                <p id="message-automate" class="message" role="status"></p>
+            </form>
+        </section>
+
+        <section class="section-tableau">
+            <div class="titre-section"><div><h2 id="titre-form-variable">Ajouter une variable</h2><p>Définissez son registre, sa fréquence et ses paramètres de conversion.</p></div></div>
+            <form id="form-variable" class="formulaire-affichage">
+                <label for="variable-automate">Automate</label>
+                <select id="variable-automate" required><option value="">Chargement...</option></select>
+                <label for="variable-nom">Nom de la variable</label>
+                <input id="variable-nom" maxlength="100" required>
+                <label for="variable-adresse">Adresse du registre</label>
+                <input id="variable-adresse" type="number" min="0" max="65535" required>
+                <label for="variable-type-registre">Type de registre</label>
+                <select id="variable-type-registre" required>
+                    <option value="holding">Holding register</option>
+                    <option value="input">Input register</option>
+                    <option value="coil">Coil</option>
+                    <option value="discrete">Discrete input</option>
+                </select>
+                <label for="variable-type-donnee">Type de donnée</label>
+                <select id="variable-type-donnee" required>
+                    <option value="uint16">Entier non signé 16 bits</option>
+                    <option value="int16">Entier signé 16 bits</option>
+                    <option value="uint32">Entier non signé 32 bits</option>
+                    <option value="int32">Entier signé 32 bits</option>
+                    <option value="float32">Flottant 32 bits</option>
+                    <option value="boolean">Booléen</option>
+                </select>
+                <label for="variable-unite">Unité (facultatif)</label>
+                <input id="variable-unite" maxlength="30" placeholder="°C, bar, %…">
+                <label for="variable-intervalle">Fréquence d’acquisition (ms)</label>
+                <input id="variable-intervalle" type="number" min="100" max="86400000" step="100" value="2000" required>
+                <label for="variable-grandeur">Grandeur physique</label>
+                <input id="variable-grandeur" maxlength="50" value="autre" required>
+                <label for="variable-facteur">Facteur de conversion</label>
+                <input id="variable-facteur" type="number" step="any" value="1" required>
+                <label for="variable-offset">Offset de conversion</label>
+                <input id="variable-offset" type="number" step="any" value="0" required>
+                <label class="champ-case"><input id="variable-actif" type="checkbox" checked> Variable active</label>
+                <label class="champ-case"><input id="variable-ecriture" type="checkbox"> Autoriser l’écriture Modbus</label>
+                <button id="bouton-sauver-variable" class="bouton-principal" type="submit">Ajouter la variable</button>
+                <button id="annuler-modification-variable" class="bouton-secondaire" type="button" hidden>Annuler la modification</button>
+                <p id="message-variable" class="message" role="status"></p>
+            </form>
+        </section>
+
+        <section class="section-tableau">
+            <div class="titre-section"><div><h2>Configurations existantes</h2><p>Consultation en lecture seule des automates et variables configurés.</p></div></div>
+            <p id="message-configurations" class="message">Chargement…</p>
+            <div id="liste-configurations" class="liste-preferences"></div>
+        </section>
+    </main>
+</body>
+</html>

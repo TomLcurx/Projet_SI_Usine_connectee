@@ -2,289 +2,206 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Paramètres | Usine Connectée</title>
-  <link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Paramètres - Usine Connectée</title>
+    <link rel="stylesheet" href="../style.css">
+    <script src="../js/script.js" defer></script>
 </head>
-<body>
-  <aside class="sidebar">
-    <h2>⚙ Usine Connectée</h2>
-    <a href="dashboard.html">Tableau de bord</a>
-    <a class="active" href="parametres.html">Paramètres</a>
-    <a href="historique.html">Historique</a>
-    <a href="index.html">Déconnexion</a>
-  </aside>
 
-  <main class="main-content">
-    <header class="page-header">
-      <div>
-        <h1>Paramétrage</h1>
-        <p class="muted">Configuration des automates et des variables</p>
-      </div>
-    </header>
+<body class="page-application">
 
-    <section class="panel">
-      <h2>Connexion automate</h2>
-      <form id="plcForm" class="form-grid">
-        <div>
-          <label for="plcName">Nom de l'automate</label>
-          <input id="plcName" required placeholder="Automate production">
+    <aside class="barre-laterale">
+        <div class="logo-usine">
+            <span>UC</span>
+            <div>
+                <strong>Usine Connectée</strong>
+                <small>Supervision industrielle</small>
+            </div>
         </div>
-        <div>
-          <label for="plcIp">Adresse IP</label>
-          <input id="plcIp" required type="text"
-                 placeholder="192.168.1.10">
+
+        <nav>
+            <a class="lien-navigation" href="dashboard.html">Tableau de bord</a>
+            <a class="lien-navigation" href="historique.html">Historique</a>
+            <a class="lien-navigation" href="personnalisation.html">Personnalisation</a>
+            <a class="lien-navigation actif" href="parametres.html">Paramètres</a>
+            <a class="lien-navigation" href="configuration.html">Gestion des automates</a>
+            <a class="lien-navigation" href="gestion-utilisateurs.html"
+               data-admin-only hidden>
+                Gestion des utilisateurs
+            </a>
+        </nav>
+
+        <div class="bas-sidebar">
+            <span>Projet étudiant</span>
+            <small>UniLaSalle Amiens</small>
         </div>
-        <div>
-          <label for="plcPort">Port Modbus TCP</label>
-          <input id="plcPort" type="number" min="1" max="65535" value="502" required>
-        </div>
-        <div>
-          <label for="plcUnit">Identifiant Modbus</label>
-          <input id="plcUnit" type="number" min="0" max="255" value="1" required>
-        </div>
-        <button class="btn btn-primary" type="submit">Enregistrer l'automate</button>
-      </form>
-    </section>
+    </aside>
 
-    <section class="panel">
-      <h2>Définir une variable</h2>
-      <form id="variableForm" class="form-grid">
-        <div>
-          <label for="varName">Nom</label>
-          <input id="varName" required placeholder="Température cuve">
-        </div>
-        <div>
-          <label for="varPlc">Automate</label>
-          <select id="varPlc" required></select>
-        </div>
-        <div>
-          <label for="varAddress">Adresse / registre</label>
-          <input id="varAddress" required placeholder="40001">
-        </div>
-        <div>
-          <label for="varType">Type de donnée</label>
-          <select id="varType">
-            <option value="float">Float</option>
-            <option value="int">Entier</option>
-            <option value="boolean">Booléen</option>
-          </select>
-        </div>
-        <div>
-          <label for="varUnit">Unité</label>
-          <input id="varUnit" placeholder="°C, bar, kW…">
-        </div>
-        <div>
-          <label for="varFrequency">Fréquence (secondes)</label>
-          <input id="varFrequency" type="number" min="1" value="5" required>
-        </div>
-        <button class="btn btn-primary" type="submit">Ajouter la variable</button>
-      </form>
-      <p id="configMessage" class="message" role="status"></p>
-    </section>
+    <main class="contenu-principal">
 
-    <section class="panel">
-      <h2>Variables configurées</h2>
-      <div class="table-wrapper">
-        <table>
-          <thead>
-            <tr><th>Nom</th><th>Adresse</th><th>Unité</th><th>Fréquence</th><th>Action</th></tr>
-          </thead>
-          <tbody id="configTable"></tbody>
-        </table>
-      </div>
-    </section>
+        <header class="barre-superieure">
+            <div>
+                <h1>Paramètres</h1>
+                <p>Gestion de votre compte et de l'application</p>
+            </div>
 
-    <section class="panel">
-      <h2>Écriture d'une variable automate</h2>
-      <p class="muted">
-        L'écriture peut modifier le comportement du procédé.
-        Vérifiez l'adresse, les limites et les autorisations avant validation.
-      </p>
-      <form id="writeForm" class="form-grid">
-        <div>
-          <label for="writeVariable">Variable cible</label>
-          <select id="writeVariable" required></select>
-        </div>
-        <div>
-          <label for="writeValue">Nouvelle valeur</label>
-          <input id="writeValue" required type="number" step="any">
-        </div>
-        <button class="btn btn-danger" type="submit">Écrire sur l'automate</button>
-      </form>
-      <p id="writeMessage" class="message" role="status"></p>
-    </section>
-  </main>
+            <div class="actions-haut">
+                <div class="profil-utilisateur">
+                    <span class="icone-utilisateur">U</span>
+                    <div>
+                        <strong id="nom-utilisateur">Utilisateur</strong>
+                        <small id="role-utilisateur">Chargement...</small>
+                    </div>
 
-  <script>
-    const API = "/api";
-    let automates = [];
-    let variables = [];
+                    <button id="bouton-deconnexion"
+                            class="bouton-secondaire"
+                            type="button">
+                        Déconnexion
+                    </button>
+                </div>
+            </div>
+        </header>
 
-    async function api(path, options = {}) {
-      const response = await fetch(API + path, {
-        credentials: "include",
-        ...options,
-        headers: {
-          "Content-Type": "application/json",
-          ...options.headers
-        }
-      });
+        <!-- INFORMATIONS DU COMPTE -->
+        <section class="bienvenue">
+            <h2>Mon compte</h2>
+            <p>
+                Retrouvez les informations associées à votre compte
+                    sur la plateforme de supervision.
+            </p>
+        </section>
 
-      if (response.status === 401 || response.status === 403) {
-        window.location.href = "index.html";
-        throw new Error("Session expirée ou accès refusé.");
-      }
+        <section class="section-tableau">
+            <div class="titre-section">
+                <div>
+                    <h2>Informations personnelles</h2>
+                    <p>Informations du compte actuellement connecté.</p>
+                </div>
+            </div>
 
-      const result = response.status === 204 ? null :
-        await response.json().catch(() => ({}));
+            <div class="liste-preferences">
+                <div class="ligne-preference">
+                    <div class="infos-variable">
+                        <strong>Identifiant</strong>
+                        <small>Nom de votre compte</small>
+                    </div>
+                    <strong id="parametres-identifiant">Chargement...</strong>
+                </div>
 
-      if (!response.ok) {
-        throw new Error(result?.message || `Erreur HTTP ${response.status}`);
-      }
-      return result;
-    }
+                <div class="ligne-preference">
+                    <div class="infos-variable">
+                        <strong>Rôle</strong>
+                        <small>Niveau d'autorisation</small>
+                    </div>
+                    <strong id="parametres-role">Chargement...</strong>
+                </div>
+            </div>
+        </section>
 
-    const json = value => JSON.stringify(value);
+        <!-- SÉCURITÉ -->
+        <section class="section-tableau">
+            <div class="titre-section">
+                <div>
+                    <h2>Sécurité du compte</h2>
+                    <p>Modifiez le mot de passe de votre compte.</p>
+                </div>
+            </div>
 
-    async function loadAll() {
-      const [plcData, varData] = await Promise.all([
-        api("/automates"),
-        api("/variables")
-      ]);
+            <form id="formulaire-mot-de-passe">
 
-      automates = Array.isArray(plcData) ? plcData : plcData.data ?? plcData.automates ?? [];
-      variables = Array.isArray(varData) ? varData : varData.data ?? varData.variables ?? [];
+                <div class="champ-formulaire">
+                    <label for="ancien-mot-de-passe">
+                        Mot de passe actuel
+                    </label>
+                    <input
+                        type="password"
+                        id="ancien-mot-de-passe"
+                        autocomplete="current-password"
+                        required
+                    >
+                </div>
 
-      const plcSelect = document.getElementById("varPlc");
-      plcSelect.replaceChildren();
-      automates.forEach(p => {
-        const o = document.createElement("option");
-        o.value = p.id;
-        o.textContent = p.name ?? p.nom ?? p.ip;
-        plcSelect.appendChild(o);
-      });
+                <div class="champ-formulaire">
+                    <label for="nouveau-mot-de-passe">
+                        Nouveau mot de passe
+                    </label>
+                    <input
+                        type="password"
+                        id="nouveau-mot-de-passe"
+                        minlength="8"
+                        maxlength="72"
+                        autocomplete="new-password"
+                        required
+                    >
+                    <small>8 caractères minimum.</small>
+                </div>
 
-      const writeSelect = document.getElementById("writeVariable");
-      writeSelect.replaceChildren();
-      variables.forEach(v => {
-        const o = document.createElement("option");
-        o.value = v.id;
-        o.textContent = v.name ?? v.nom;
-        writeSelect.appendChild(o);
-      });
+                <div class="champ-formulaire">
+                    <label for="confirmation-mot-de-passe">
+                        Confirmer le nouveau mot de passe
+                    </label>
+                    <input
+                        type="password"
+                        id="confirmation-mot-de-passe"
+                        minlength="8"
+                        maxlength="72"
+                        autocomplete="new-password"
+                        required
+                    >
+                </div>
 
-      const tbody = document.getElementById("configTable");
-      tbody.replaceChildren();
+                <p id="message-mot-de-passe" class="message"></p>
 
-      variables.forEach(v => {
-        const row = document.createElement("tr");
-        [
-          v.name ?? v.nom,
-          v.address ?? v.adresse ?? v.register,
-          v.unit ?? v.unite ?? "",
-          `${v.frequency ?? v.frequence ?? "—"} s`
-        ].forEach(value => {
-          const td = document.createElement("td");
-          td.textContent = value ?? "—";
-          row.appendChild(td);
-        });
+                <div class="actions-parametres">
+                    <button
+                        type="submit"
+                        id="bouton-modifier-mot-de-passe"
+                        class="bouton-principal">
+                        Modifier mon mot de passe
+                    </button>
+                </div>
 
-        const td = document.createElement("td");
-        const btn = document.createElement("button");
-        btn.className = "btn btn-danger";
-        btn.textContent = "Supprimer";
-        btn.type = "button";
-        btn.addEventListener("click", async () => {
-          if (!confirm("Supprimer cette variable ?")) return;
-          try {
-            await api(`/variables/${encodeURIComponent(v.id)}`, {
-              method: "DELETE"
-            });
-            await loadAll();
-          } catch (e) {
-            alert(e.message);
-          }
-        });
-        td.appendChild(btn);
-        row.appendChild(td);
-        tbody.appendChild(row);
-      });
-    }
+            </form>
+        </section>
 
-    document.getElementById("plcForm").addEventListener("submit", async e => {
-      e.preventDefault();
-      const msg = document.getElementById("configMessage");
-      try {
-        await api("/automates", {
-          method: "POST",
-          body: json({
-            name: document.getElementById("plcName").value,
-            ip: document.getElementById("plcIp").value,
-            port: Number(document.getElementById("plcPort").value),
-            unitId: Number(document.getElementById("plcUnit").value)
-          })
-        });
-        msg.textContent = "Automate enregistré.";
-        e.target.reset();
-        document.getElementById("plcPort").value = 502;
-        document.getElementById("plcUnit").value = 1;
-        await loadAll();
-      } catch (err) {
-        msg.textContent = err.message;
-      }
-    });
+        <!-- INFORMATIONS APPLICATION -->
+        <section class="section-tableau">
+            <div class="titre-section">
+                <div>
+                    <h2>À propos de l'application</h2>
+                    <p>Informations générales sur la plateforme.</p>
+                </div>
+            </div>
 
-    document.getElementById("variableForm").addEventListener("submit", async e => {
-      e.preventDefault();
-      const msg = document.getElementById("configMessage");
-      try {
-        await api("/variables", {
-          method: "POST",
-          body: json({
-            name: document.getElementById("varName").value,
-            automateId: document.getElementById("varPlc").value,
-            address: document.getElementById("varAddress").value,
-            type: document.getElementById("varType").value,
-            unit: document.getElementById("varUnit").value,
-            frequency: Number(document.getElementById("varFrequency").value)
-          })
-        });
-        msg.textContent = "Variable enregistrée.";
-        e.target.reset();
-        document.getElementById("varFrequency").value = 5;
-        await loadAll();
-      } catch (err) {
-        msg.textContent = err.message;
-      }
-    });
+            <div class="liste-preferences">
+                <div class="ligne-preference">
+                    <div class="infos-variable">
+                        <strong>Nom de l'application</strong>
+                        <small>Plateforme de supervision</small>
+                    </div>
+                    <strong>Usine Connectée</strong>
+                </div>
 
-    document.getElementById("writeForm").addEventListener("submit", async e => {
-      e.preventDefault();
-      const msg = document.getElementById("writeMessage");
-      const id = document.getElementById("writeVariable").value;
+                <div class="ligne-preference">
+                    <div class="infos-variable">
+                        <strong>Établissement</strong>
+                        <small>Projet étudiant</small>
+                    </div>
+                    <strong>UniLaSalle Amiens</strong>
+                </div>
 
-      if (!confirm("Confirmez-vous l'écriture de cette valeur sur l'automate ?")) {
-        return;
-      }
+                <div class="ligne-preference">
+                    <div class="infos-variable">
+                        <strong>Fonction principale</strong>
+                        <small>Supervision industrielle</small>
+                    </div>
+                    <strong>Surveillance des équipements</strong>
+                </div>
+            </div>
+        </section>
 
-      try {
-        await api(`/variables/${encodeURIComponent(id)}/write`, {
-          method: "POST",
-          body: json({
-            value: Number(document.getElementById("writeValue").value)
-          })
-        });
-        msg.textContent = "Demande d'écriture envoyée avec succès.";
-      } catch (err) {
-        msg.textContent = err.message;
-      }
-    });
+    </main>
 
-    loadAll().catch(err => {
-      document.getElementById("configMessage").textContent = err.message;
-    });
-  </script>
 </body>
 </html>

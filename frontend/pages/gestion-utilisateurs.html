@@ -1,0 +1,79 @@
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion des utilisateurs - Usine Connectée</title>
+    <link rel="stylesheet" href="../style.css">
+    <script src="../js/script.js" defer></script>
+</head>
+
+<body class="page-application">
+
+    <aside class="barre-laterale">
+        <div class="logo-usine">
+            <span>UC</span>
+            <div>
+                <strong>Usine Connectée</strong>
+                <small>Supervision industrielle</small>
+            </div>
+        </div>
+
+        <nav>
+            <a class="lien-navigation" href="dashboard.html">Tableau de bord</a>
+            <a class="lien-navigation" href="historique.html">Historique</a>
+            <a class="lien-navigation" href="personnalisation.html">Personnalisation</a>
+            <a class="lien-navigation" href="parametres.html">Paramètres</a>
+            <a class="lien-navigation" href="configuration.html">Gestion des automates</a>
+            <a class="lien-navigation actif" href="gestion-utilisateurs.html" data-admin-only hidden>
+                Gestion des utilisateurs
+            </a>
+        </nav>
+
+        <div class="bas-sidebar">
+            <span>Projet étudiant</span>
+            <small>UniLaSalle Amiens</small>
+        </div>
+    </aside>
+
+    <main class="contenu-principal">
+
+        <header class="barre-superieure">
+            <div>
+                <h1>Gestion des utilisateurs</h1>
+                <p>Administration des comptes de la plateforme</p>
+            </div>
+
+            <div class="profil-utilisateur">
+                <span class="icone-utilisateur">U</span>
+                <div>
+                    <strong id="nom-utilisateur">Utilisateur</strong>
+                    <small id="role-utilisateur">Chargement...</small>
+                </div>
+
+                <button id="bouton-deconnexion"
+                        class="bouton-secondaire"
+                        type="button">
+                    Déconnexion
+                </button>
+            </div>
+        </header>
+
+        <section class="section-tableau">
+            <div class="titre-section">
+                <div>
+                    <h2>Comptes utilisateurs</h2>
+                    <p>Consulter et administrer les comptes enregistrés.</p>
+                </div>
+            </div>
+
+            <p id="message-utilisateurs" class="message">
+                Chargement des utilisateurs...
+            </p>
+
+            <div id="liste-utilisateurs"></div>
+        </section>
+
+    </main>
+
+</body>
+</html>

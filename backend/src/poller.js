@@ -1,7 +1,13 @@
 const ModbusRTU = require("modbus-serial");
 const db = require("./config");
+const { convertirValeur } = require("./convertir-valeur");
 
 let lectureEnCours = false;
+
+// Dernière tentative de lecture pour chaque variable
+const dernieresLectures = new Map();
+const prochaineTentativeParAutomate = new Map();
+const delaiReconnexionParAutomate = new Map();
 
 async function lireAutomates() {
     if (lectureEnCours) return;
@@ -15,7 +21,13 @@ async function lireAutomates() {
         `);
 
         for (const automate of automates) {
+            const maintenant = Date.now();
+            if ((prochaineTentativeParAutomate.get(automate.id) || 0) > maintenant) {
+                continue;
+            }
+
             const client = new ModbusRTU();
+            let connexionEtablie = false;
 
             try {
                 const adresse =
@@ -27,19 +39,41 @@ async function lireAutomates() {
                 await client.connectTCP(adresse, {
                     port: automate.port_modbus
                 });
+                connexionEtablie = true;
+                prochaineTentativeParAutomate.delete(automate.id);
+                delaiReconnexionParAutomate.delete(automate.id);
 
                 client.setID(automate.unite_id);
                 client.setTimeout(2000);
 
                 const [variables] = await db.query(
                     `SELECT id, nom, adresse_registre,
-                            type_registre, type_donnee, unite
-                     FROM variables
-                     WHERE automate_id = ? AND actif = TRUE`,
+                        type_registre, type_donnee, unite,
+                        facteur_conversion, offset_conversion,
+                        intervalle_ms
+                    FROM variables
+                    WHERE automate_id = ? AND actif = TRUE`,
                     [automate.id]
                 );
 
                 for (const variable of variables) {
+                    const maintenant = Date.now();
+                    const intervalle = Math.max(
+                        100,
+                        Number(variable.intervalle_ms) || 500
+                    );
+
+                    const derniereLecture =
+                        dernieresLectures.get(variable.id) || 0;
+
+                    // Attendre que l'intervalle configuré soit écoulé
+                    if (maintenant - derniereLecture < intervalle) {
+                        continue;
+                    }
+
+                    // Enregistrer le début de la tentative
+                    dernieresLectures.set(variable.id, maintenant);
+
                     try {
                         let valeur;
                         const adresseRegistre =
@@ -47,19 +81,33 @@ async function lireAutomates() {
 
                         switch (variable.type_registre) {
                             case "holding": {
+                                const nombreRegistres =
+                                    ["int32", "uint32", "float32"].includes(
+                                        variable.type_donnee
+                                    ) ? 2 : 1;
                                 const r =
                                     await client.readHoldingRegisters(
-                                        adresseRegistre, 1
+                                        adresseRegistre, nombreRegistres
                                     );
-                                valeur = r.data[0];
+                                valeur = convertirValeur(
+                                    r.data,
+                                    variable.type_donnee
+                                );
                                 break;
                             }
                             case "input": {
+                                const nombreRegistres =
+                                    ["int32", "uint32", "float32"].includes(
+                                        variable.type_donnee
+                                    ) ? 2 : 1;
                                 const r =
                                     await client.readInputRegisters(
-                                        adresseRegistre, 1
+                                        adresseRegistre, nombreRegistres
                                     );
-                                valeur = r.data[0];
+                                valeur = convertirValeur(
+                                    r.data,
+                                    variable.type_donnee
+                                );
                                 break;
                             }
                             case "coil": {
@@ -83,19 +131,11 @@ async function lireAutomates() {
                                 );
                         }
 
-                        if (
-                            variable.type_donnee === "int16" &&
-                            valeur > 32767
-                        ) {
-                            valeur -= 65536;
-                        }
+                        // Application du facteur et de l'offset configurés en base
+                        const facteur = Number(variable.facteur_conversion ?? 1);
+                        const offset = Number(variable.offset_conversion ?? 0);
 
-                        if (
-                            variable.type_donnee === "uint16" &&
-                            ["°C", "bar"].includes(variable.unite)
-                        ) {
-                            valeur /= 10;
-                        }
+                        valeur = valeur * facteur + offset;
 
                         await db.query(
                             `INSERT INTO mesures (variable_id, valeur)
@@ -114,6 +154,17 @@ async function lireAutomates() {
                     }
                 }
             } catch (error) {
+                if (!connexionEtablie) {
+                    const delai = delaiReconnexionParAutomate.get(automate.id) || 1000;
+                    prochaineTentativeParAutomate.set(
+                        automate.id,
+                        Date.now() + delai
+                    );
+                    delaiReconnexionParAutomate.set(
+                        automate.id,
+                        Math.min(delai * 2, 5000)
+                    );
+                }
                 console.error(
                     `Connexion impossible à ${automate.nom} :`,
                     error.message

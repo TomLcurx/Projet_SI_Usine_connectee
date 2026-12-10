@@ -1,187 +1,167 @@
-
-<!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Historique | Usine Connectée</title>
-  <link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Historique - Usine Connectée</title>
+    <link rel="stylesheet" href="../style.css">
+    <script src="../js/script.js" defer></script>
 </head>
-<body>
-  <aside class="sidebar">
-    <h2>⚙ Usine Connectée</h2>
-    <a href="dashboard.html">Tableau de bord</a>
-    <a href="parametres.html">Paramètres</a>
-    <a class="active" href="historique.html">Historique</a>
-    <a href="index.html">Déconnexion</a>
-  </aside>
 
-  <main class="main-content">
-    <header class="page-header">
-      <div>
-        <h1>Historique des mesures</h1>
-        <p class="muted">Consultation et export des données de production</p>
-      </div>
-    </header>
+<body class="page-application">
 
-    <section class="panel">
-      <form id="filterForm" class="form-grid">
-        <div>
-          <label for="variableId">Variable</label>
-          <select id="variableId" required></select>
+    <aside class="barre-laterale">
+        <div class="logo-usine">
+            <span>UC</span>
+            <div>
+                <strong>Usine Connectée</strong>
+                <small>Supervision industrielle</small>
+            </div>
         </div>
-        <div>
-          <label for="startDate">Du</label>
-          <input type="datetime-local" id="startDate" required>
+
+        <nav>
+            <a class="lien-navigation" href="dashboard.html">Tableau de bord</a>
+            <a class="lien-navigation actif" href="historique.html">Historique</a>
+            <a class="lien-navigation" href="personnalisation.html">Personnalisation</a>
+            <a class="lien-navigation" href="parametres.html">Paramètres</a>
+            <a class="lien-navigation" href="configuration.html">Gestion des automates</a>
+            <a class="lien-navigation" href="gestion-utilisateurs.html" data-admin-only hidden>Gestion des utilisateurs</a>
+        </nav>
+
+        <div class="bas-sidebar">
+            <span>Projet étudiant</span>
+            <small>UniLaSalle Amiens</small>
         </div>
-        <div>
-          <label for="endDate">Au</label>
-          <input type="datetime-local" id="endDate" required>
-        </div>
-        <button class="btn btn-primary" type="submit">Rechercher</button>
-        <button class="btn btn-secondary" type="button" id="exportBtn">
-          Exporter CSV
-        </button>
-      </form>
-      <p id="message" class="message" role="status"></p>
-    </section>
+    </aside>
 
-    <section class="panel">
-      <h2>Résultats</h2>
-      <div class="table-wrapper">
-        <table>
-          <thead>
-            <tr><th>Date et heure</th><th>Variable</th><th>Valeur</th><th>Unité</th></tr>
-          </thead>
-          <tbody id="historyTable">
-            <tr><td colspan="4">Sélectionnez une période.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-  </main>
+    <main class="contenu-principal">
 
-  <script>
-    const API = "/api";
-    let measurements = [];
+        <header class="barre-superieure">
+            <div>
+                <h1>Historique des mesures</h1>
+                <p>Consultez et exportez les données industrielles enregistrées.</p>
+            </div>
 
-    async function api(path) {
-      const response = await fetch(API + path, {
-        credentials: "include"
-      });
-      if (response.status === 401 || response.status === 403) {
-        window.location.href = "index.html";
-        throw new Error("Session expirée ou accès refusé.");
-      }
-      if (!response.ok) throw new Error(`Erreur HTTP ${response.status}`);
-      return response.json();
-    }
+            <div class="actions-haut">
+                <div class="profil-utilisateur">
+                    <span class="icone-utilisateur">U</span>
+                    <div>
+                        <strong id="nom-utilisateur">Utilisateur</strong>
+                        <small id="role-utilisateur">Chargement...</small>
+                    </div>
 
-    async function loadVariables() {
-      const data = await api("/variables");
-      const variables = Array.isArray(data) ? data : data.data ?? data.variables ?? [];
-      const select = document.getElementById("variableId");
+                    <button id="bouton-deconnexion"
+                            class="bouton-secondaire"
+                            type="button">
+                        Déconnexion
+                    </button>
+                </div>
+            </div>
+        </header>
 
-      variables.forEach(v => {
-        const option = document.createElement("option");
-        option.value = v.id;
-        option.textContent = v.name ?? v.nom ?? v.variable;
-        select.appendChild(option);
-      });
+        <section class="bienvenue">
+            <h2>Consultation des données</h2>
+            <p>
+                Sélectionnez une variable et une période pour consulter
+                les mesures enregistrées dans la base de données.
+            </p>
+        </section>
 
-      const now = new Date();
-      const earlier = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-      const local = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000)
-        .toISOString().slice(0, 16);
+        <section class="section-tableau">
 
-      document.getElementById("endDate").value = local(now);
-      document.getElementById("startDate").value = local(earlier);
-    }
+            <div class="titre-section">
+                <div>
+                    <h2>Filtres de recherche</h2>
+                    <p>Définissez les données que vous souhaitez consulter.</p>
+                </div>
+            </div>
 
-    document.getElementById("filterForm").addEventListener("submit", async e => {
-      e.preventDefault();
-      const message = document.getElementById("message");
-      const start = document.getElementById("startDate").value;
-      const end = document.getElementById("endDate").value;
+            <div class="filtres-historique">
 
-      if (new Date(start) > new Date(end)) {
-        message.textContent = "La date de début doit précéder la date de fin.";
-        return;
-      }
+                <div class="champ-formulaire">
+                    <label for="historique-variable">Variable industrielle</label>
+                    <select id="historique-variable">
+                        <option value="">Chargement des variables...</option>
+                    </select>
+                </div>
 
-      const params = new URLSearchParams({
-        variableId: document.getElementById("variableId").value,
-        startDate: new Date(start).toISOString(),
-        endDate: new Date(end).toISOString()
-      });
+                <div class="champ-formulaire">
+                    <label for="historique-periode">Période</label>
+                    <select id="historique-periode">
+                        <option value="60">Dernière heure</option>
+                        <option value="360">6 dernières heures</option>
+                        <option value="1440">Dernières 24 heures</option>
+                        <option value="10080">7 derniers jours</option>
+                        <option value="43200">30 derniers jours</option>
+                        <option value="all">Toutes les données</option>
+                    </select>
+                </div>
 
-      try {
-        const data = await api(`/history?${params}`);
-        measurements = Array.isArray(data) ? data : data.data ?? data.measurements ?? [];
+                <div class="champ-formulaire">
+                    <label for="historique-date-debut">Du (date et heure)</label>
+                    <input id="historique-date-debut" type="datetime-local">
+                </div>
 
-        const tbody = document.getElementById("historyTable");
-        tbody.replaceChildren();
+                <div class="champ-formulaire">
+                    <label for="historique-date-fin">Au (date et heure)</label>
+                    <input id="historique-date-fin" type="datetime-local">
+                </div>
 
-        if (!measurements.length) {
-          tbody.innerHTML = '<tr><td colspan="4">Aucune mesure sur cette période.</td></tr>';
-        }
+                <div class="actions-historique">
+                    <button id="bouton-rechercher-historique"
+                            class="bouton-principal"
+                            type="button">
+                        Rechercher
+                    </button>
 
-        measurements.forEach(m => {
-          const tr = document.createElement("tr");
-          [
-            m.timestamp ?? m.horodatage ?? m.date,
-            m.variableName ?? m.name ?? m.nom ?? document.getElementById("variableId").selectedOptions[0]?.text,
-            m.value ?? m.valeur,
-            m.unit ?? m.unite ?? ""
-          ].forEach((value, i) => {
-            const td = document.createElement("td");
-            td.textContent = i === 0 && value
-              ? new Date(value).toLocaleString()
-              : value ?? "—";
-            tr.appendChild(td);
-          });
-          tbody.appendChild(tr);
-        });
+                    <button id="bouton-exporter-csv"
+                            class="bouton-secondaire"
+                            type="button"
+                            disabled>
+                        Exporter en CSV
+                    </button>
+                </div>
 
-        message.textContent = `${measurements.length} mesure(s) trouvée(s).`;
-      } catch (err) {
-        message.textContent = err.message;
-      }
-    });
+            </div>
 
-    document.getElementById("exportBtn").addEventListener("click", () => {
-      if (!measurements.length) {
-        document.getElementById("message").textContent =
-          "Effectuez une recherche avant l'export.";
-        return;
-      }
+            <p id="message-historique" class="message">
+                Chargement des variables...
+            </p>
 
-      const escapeCSV = value =>
-        '"' + String(value ?? "").replace(/"/g, '""') + '"';
+        </section>
 
-      const rows = [
-        ["Date", "Variable", "Valeur", "Unité"],
-        ...measurements.map(m => [
-          m.timestamp ?? m.horodatage ?? m.date,
-          m.variableName ?? m.name ?? m.nom ?? "",
-          m.value ?? m.valeur,
-          m.unit ?? m.unite ?? ""
-        ])
-      ];
+        <section class="section-tableau">
 
-      const csv = "\uFEFF" + rows.map(row => row.map(escapeCSV).join(";")).join("\r\n");
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "historique-mesures.csv";
-      link.click();
-      URL.revokeObjectURL(url);
-    });
+            <div class="titre-section">
+                <div>
+                    <h2>Résultats</h2>
+                    <p id="nombre-mesures-historique">
+                        Aucune recherche effectuée.
+                    </p>
+                </div>
+            </div>
 
-    loadVariables().catch(err => {
-      document.getElementById("message").textContent = err.message;
-    });
-  </script>
+            <div class="tableau-historique-conteneur">
+                <table class="tableau-historique">
+                    <thead>
+                        <tr>
+                            <th>Date et heure</th>
+                            <th>Valeur</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="tableau-mesures-historique">
+                        <tr>
+                            <td colspan="2">
+                                Sélectionnez une variable pour commencer.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+        </section>
+
+    </main>
+
 </body>
 </html>

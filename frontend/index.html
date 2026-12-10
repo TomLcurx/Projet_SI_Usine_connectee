@@ -1,65 +1,66 @@
-
-<!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Connexion | SI Usine Connectée</title>
-  <link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Connexion | Supervision industrielle</title>
+
+    <link rel="stylesheet" href="style.css">
+    <script src="js/script.js" defer></script>
 </head>
-<body class="login-page">
-  <main class="login-card">
-    <div class="brand-icon">⚙</div>
-    <h1>Usine Connectée</h1>
-    <p class="muted">Système de supervision industrielle</p>
 
-    <form id="loginForm">
-      <label for="username">Identifiant</label>
-      <input id="username" name="username" autocomplete="username"
-             required placeholder="Votre identifiant">
+<body class="page-connexion">
 
-      <label for="password">Mot de passe</label>
-      <input id="password" name="password" type="password"
-             autocomplete="current-password" required
-             placeholder="Votre mot de passe">
+    <main class="carte-connexion">
 
-      <button type="submit" class="btn btn-primary full-width">
-        Se connecter
-      </button>
-      <p id="message" class="message" role="alert"></p>
-    </form>
-    <p class="muted small">PAUC &gt; FISE · 2026/2027</p>
-  </main>
+        <div class="logo-usine">SI</div>
 
-  <script>
-    const API = "/api";
+        <h1>Supervision industrielle</h1>
+        <p class="sous-titre">Connectez-vous à votre espace</p>
 
-    document.getElementById("loginForm").addEventListener("submit",
-      async (event) => {
-        event.preventDefault();
-        const message = document.getElementById("message");
-        message.textContent = "Connexion en cours…";
+        <form id="form-connexion">
 
-        try {
-          const response = await fetch(`${API}/auth/login`, {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              username: document.getElementById("username").value,
-              password: document.getElementById("password").value
-            })
-          });
+            <label for="identifiant">Identifiant</label>
+            <input
+                type="text"
+                id="identifiant"
+                name="identifiant"
+                autocomplete="username"
+                required
+            >
 
-          if (!response.ok) {
-            throw new Error("Identifiants incorrects ou serveur indisponible.");
-          }
+            <label for="motDePasse">Mot de passe</label>
+            <input
+                type="password"
+                id="motDePasse"
+                name="motDePasse"
+                autocomplete="current-password"
+                required
+            >
 
-          window.location.href = "dashboard.html";
-        } catch (error) {
-          message.textContent = error.message;
-        }
-      });
-  </script>
+            <p id="message-connexion" class="message" role="status"></p>
+
+            <button type="submit" class="bouton-principal">
+                Se connecter
+            </button>
+
+        </form>
+
+        <div class="separateur"></div>
+
+        <p class="texte-inscription">
+            Vous n'avez pas encore de compte ?
+        </p>
+
+        <a href="pages/creer_profil.html" class="bouton-secondaire">
+            Créer un profil
+        </a>
+
+        <p class="mention-legale">
+            Système de supervision d'automates industriels
+        </p>
+
+    </main>
+
 </body>
 </html>

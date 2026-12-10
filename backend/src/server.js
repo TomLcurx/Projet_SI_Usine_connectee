@@ -2,12 +2,59 @@ require("dotenv").config();
 
 const app = require("./app");
 const { lireAutomates } = require("./poller");
+const historiqueRoutes = require("./historique.route");
+const jaugeRoutes = require("../routes/jauge.route");
+const tailleAffichageRoutes = require("../routes/taille-affichage.route");
+const db = require("./config");
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Serveur démarré sur le port ${PORT}`);
+app.use("/api/historique", historiqueRoutes);
 
-    lireAutomates();
-    setInterval(lireAutomates, 2000);
+async function demarrerServeur() {
+    // Migration additive et idempotente : aucune donnée existante n'est supprimée.
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS preferences_jauges (
+            preference_id INT NOT NULL PRIMARY KEY,
+            borne_min DOUBLE NOT NULL,
+            borne_max DOUBLE NOT NULL,
+            seuil_avertissement_pct TINYINT UNSIGNED NOT NULL DEFAULT 15,
+            date_modification TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+            CONSTRAINT fk_preferences_jauges_affichage
+                FOREIGN KEY (preference_id)
+                REFERENCES preferences_affichage(id)
+                ON DELETE CASCADE
+        )
+    `);
+
+    // Stockage séparé et additif des tailles d'affichage personnalisées.
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS preferences_tailles_affichage (
+            preference_id INT NOT NULL PRIMARY KEY,
+            taille ENUM('auto', 'compact', 'standard', 'large', 'plein')
+                NOT NULL DEFAULT 'auto',
+            date_modification TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+            CONSTRAINT fk_tailles_affichage_preference
+                FOREIGN KEY (preference_id)
+                REFERENCES preferences_affichage(id)
+                ON DELETE CASCADE
+        )
+    `);
+
+    app.use("/api/jauges", jaugeRoutes);
+    app.use("/api/tailles-affichage", tailleAffichageRoutes);
+
+    app.listen(PORT, "0.0.0.0", () => {
+        console.log(`Serveur démarré sur le port ${PORT}`);
+
+        lireAutomates();
+        setInterval(lireAutomates, 500);
+    });
+}
+
+demarrerServeur().catch(error => {
+    console.error("Impossible de préparer le schéma des affichages :", error);
+    process.exitCode = 1;
 });
