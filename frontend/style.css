@@ -809,7 +809,7 @@ form select:focus {
     height: auto;
     max-height: 360px;
     margin: 12px 0;
-    overflow: visible;
+    overflow: hidden;
 }
 
 .graphique-grille {
@@ -831,7 +831,7 @@ form select:focus {
 .graphique-ligne {
     fill: none;
     stroke: #2563eb;
-    stroke-width: 3;
+    stroke-width: 2;
     stroke-linejoin: round;
     stroke-linecap: round;
 }
@@ -933,6 +933,115 @@ form select:focus {
     border: 1px solid #cbd5e1;
     border-radius: 7px;
     font: inherit;
+}
+
+.reglages-carte {
+    margin-top: 4px;
+    padding-top: 12px;
+    border-top: 1px solid #e5eaf0;
+}
+
+.bouton-reglages-carte {
+    width: fit-content;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #e5e7eb;
+    color: #334155;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    list-style: none;
+}
+
+.bouton-reglages-carte::-webkit-details-marker {
+    display: none;
+}
+
+.bouton-reglages-carte::before {
+    content: "⚙";
+    color: #2563eb;
+}
+
+.reglages-carte[open] .bouton-reglages-carte {
+    margin-bottom: 12px;
+    background: #d1d5db;
+}
+
+.bouton-reglages-carte:hover,
+.form-reglages-carte button {
+    background: #e5e7eb;
+    border-color: #cbd5e1;
+    color: #334155;
+}
+
+.form-reglages-carte button:hover {
+    background: #d1d5db;
+}
+
+.form-reglages-carte {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    align-items: end;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid #dce5ef;
+    border-radius: 9px;
+    background: #f8fafc;
+}
+
+.form-reglages-carte label {
+    display: grid;
+    gap: 6px;
+    color: #526174;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.form-reglages-carte label span {
+    color: #7b8796;
+    font-size: 0.78rem;
+    font-weight: 400;
+}
+
+.form-reglages-carte input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 9px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #fff;
+    color: #243449;
+    font: inherit;
+}
+
+.actions-reglages-carte {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.statut-reglages {
+    grid-column: 1 / -1;
+    min-height: 1em;
+    color: #166534;
+    font-size: 0.82rem;
+}
+
+.statut-reglages.erreur-reglages {
+    color: #b42318;
+}
+
+.aide-reglages-carte {
+    display: block;
+    margin: 0 0 4px;
+    color: #64748b;
+    font-size: 0.85rem;
 }
 
 .affichage-graphique .message {

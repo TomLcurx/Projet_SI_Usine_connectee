@@ -414,6 +414,338 @@ async function initialiserDashboard() {
     const mesuresContainer = document.querySelector("#mesures-container");
     let actualisationMesuresEnCours = false;
     let signatureDernierAffichage = null;
+    const etatsGraphiques = new Map();
+    const dernierReleveGraphiqueParId = new Map();
+
+    function obtenirEtatGraphique(affichage) {
+        const id = Number(affichage.id);
+        if (etatsGraphiques.has(id)) return etatsGraphiques.get(id);
+
+        const cle = `dashboard:graphique:${id}`;
+        let enregistre = {};
+        try {
+            enregistre = JSON.parse(localStorage.getItem(cle) || "{}");
+        } catch {
+            enregistre = {};
+        }
+
+        const periodeParDefaut = Number(affichage.periode_minutes) || 60;
+        const dureeMinutes = Number(enregistre.dureeMinutes);
+        const minY = enregistre.minY === null || enregistre.minY === ""
+            ? null
+            : Number(enregistre.minY);
+        const maxY = enregistre.maxY === null || enregistre.maxY === ""
+            ? null
+            : Number(enregistre.maxY);
+        const etat = {
+            dureeMinutes: Number.isInteger(dureeMinutes) &&
+                dureeMinutes >= 1 && dureeMinutes <= 525600
+                ? dureeMinutes
+                : periodeParDefaut,
+            minY: Number.isFinite(minY) ? minY : null,
+            maxY: Number.isFinite(maxY) ? maxY : null
+        };
+        etatsGraphiques.set(id, etat);
+        return etat;
+    }
+
+    function enregistrerEtatGraphique(id, etat) {
+        localStorage.setItem(`dashboard:graphique:${Number(id)}`, JSON.stringify(etat));
+    }
+
+    function formaterValeurGraphique(valeur) {
+        return Number(valeur).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+    }
+
+    function creerElementGraphique(nom, attributs, texte) {
+        const element = document.createElementNS("http://www.w3.org/2000/svg", nom);
+        Object.entries(attributs).forEach(([cle, valeur]) =>
+            element.setAttribute(cle, String(valeur))
+        );
+        if (texte !== undefined) element.textContent = texte;
+        return element;
+    }
+
+    function reduirePointsGraphique(points, maximum = 700) {
+        if (points.length <= maximum) return points;
+
+        const intervalle = (points.length - 2) / (maximum - 2);
+        const reduits = [points[0]];
+        let ancre = 0;
+
+        for (let index = 0; index < maximum - 2; index += 1) {
+            const debutMoyenne = Math.floor((index + 1) * intervalle) + 1;
+            const finMoyenne = Math.min(
+                Math.floor((index + 2) * intervalle) + 1,
+                points.length
+            );
+            let moyenneX = 0;
+            let moyenneY = 0;
+            const nombreMoyenne = Math.max(1, finMoyenne - debutMoyenne);
+
+            for (let i = debutMoyenne; i < finMoyenne; i += 1) {
+                moyenneX += points[i].horodatage;
+                moyenneY += points[i].valeur;
+            }
+            moyenneX /= nombreMoyenne;
+            moyenneY /= nombreMoyenne;
+
+            const debutCandidat = Math.floor(index * intervalle) + 1;
+            const finCandidat = Math.min(
+                Math.floor((index + 1) * intervalle) + 1,
+                points.length - 1
+            );
+            const pointAncre = points[ancre];
+            let aireMaximale = -1;
+            let prochainAncre = debutCandidat;
+
+            for (let i = debutCandidat; i < finCandidat; i += 1) {
+                const point = points[i];
+                const aire = Math.abs(
+                    (pointAncre.horodatage - moyenneX) *
+                    (point.valeur - pointAncre.valeur) -
+                    (pointAncre.horodatage - point.horodatage) *
+                    (moyenneY - pointAncre.valeur)
+                );
+                if (aire > aireMaximale) {
+                    aireMaximale = aire;
+                    prochainAncre = i;
+                }
+            }
+
+            reduits.push(points[prochainAncre]);
+            ancre = prochainAncre;
+        }
+
+        reduits.push(points[points.length - 1]);
+        return reduits;
+    }
+
+    function creerSvgGraphique(points, affichage, unite, etat) {
+        const dureeMs = etat.dureeMinutes * 60 * 1000;
+        const finFenetre = points.reduce((fin, point) => {
+            const horodatage = new Date(point.date).getTime();
+            return Number.isFinite(horodatage) ? Math.max(fin, horodatage) : fin;
+        }, Date.now());
+        const debutFenetre = finFenetre - dureeMs;
+        const pointsVisibles = points
+            .map(point => ({ ...point, horodatage: new Date(point.date).getTime() }))
+            .filter(point => Number.isFinite(point.horodatage) &&
+                point.horodatage >= debutFenetre && point.horodatage <= finFenetre)
+            .sort((a, b) => a.horodatage - b.horodatage);
+
+        if (pointsVisibles.length < 2) {
+            return {
+                message: `Pas assez de mesures dans les ${etat.dureeMinutes} dernières minutes.`,
+                legende: ""
+            };
+        }
+
+        const valeurs = pointsVisibles.map(point => point.valeur);
+        let minAuto = Math.min(...valeurs);
+        let maxAuto = Math.max(...valeurs);
+        if (minAuto === maxAuto) {
+            const marge = Math.abs(minAuto) * 0.1 || 1;
+            minAuto -= marge;
+            maxAuto += marge;
+        }
+
+        let min = etat.minY ?? minAuto;
+        let max = etat.maxY ?? maxAuto;
+        if (etat.minY !== null && etat.maxY === null && min >= max) {
+            max = min + Math.max(Math.abs(min) * 0.1, 1);
+        } else if (etat.minY === null && etat.maxY !== null && max <= min) {
+            min = max - Math.max(Math.abs(max) * 0.1, 1);
+        } else if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) {
+            min = minAuto;
+            max = maxAuto;
+        }
+
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 640 280");
+        svg.setAttribute("role", "img");
+        svg.setAttribute("aria-label", `Évolution de ${affichage.titre || affichage.nom_variable || "la variable"}`);
+        svg.classList.add("graphique-svg");
+
+        const margeGauche = 72;
+        const margeDroite = 14;
+        const margeHaut = 14;
+        const margeBas = 34;
+        const largeur = 640 - margeGauche - margeDroite;
+        const hauteur = 280 - margeHaut - margeBas;
+
+        const definitions = creerElementGraphique("defs", {});
+        const decoupage = creerElementGraphique("clipPath", {
+            id: `decoupe-graphique-${affichage.id}`,
+            clipPathUnits: "userSpaceOnUse"
+        });
+        decoupage.appendChild(creerElementGraphique("rect", {
+            x: margeGauche,
+            y: margeHaut,
+            width: largeur,
+            height: hauteur
+        }));
+        definitions.appendChild(decoupage);
+        svg.appendChild(definitions);
+
+        for (let index = 0; index <= 4; index += 1) {
+            const ratio = index / 4;
+            const y = margeHaut + ratio * hauteur;
+            const valeurAxe = max - ratio * (max - min);
+            svg.appendChild(creerElementGraphique("line", {
+                x1: margeGauche, y1: y,
+                x2: margeGauche + largeur, y2: y,
+                class: "graphique-grille"
+            }));
+            svg.appendChild(creerElementGraphique("text", {
+                x: margeGauche - 9, y: y + 4,
+                "text-anchor": "end", class: "graphique-etiquette"
+            }, `${formaterValeurGraphique(valeurAxe)}${unite ? ` ${unite}` : ""}`));
+        }
+
+        svg.appendChild(creerElementGraphique("line", {
+            x1: margeGauche, y1: margeHaut,
+            x2: margeGauche, y2: margeHaut + hauteur,
+            class: "graphique-axe"
+        }));
+        svg.appendChild(creerElementGraphique("line", {
+            x1: margeGauche, y1: margeHaut + hauteur,
+            x2: margeGauche + largeur, y2: margeHaut + hauteur,
+            class: "graphique-axe"
+        }));
+
+        const pointsTrace = reduirePointsGraphique(pointsVisibles);
+        const coordonnees = pointsTrace.map(point => {
+            const x = margeGauche +
+                (point.horodatage - debutFenetre) / dureeMs * largeur;
+            const yBrut = margeHaut + hauteur -
+                (point.valeur - min) / (max - min) * hauteur;
+            const y = Math.max(margeHaut, Math.min(margeHaut + hauteur, yBrut));
+            return `${x},${y}`;
+        }).join(" ");
+        const ligne = creerElementGraphique("polyline", {
+            points: coordonnees,
+            fill: "none",
+            class: "graphique-ligne",
+            "stroke-linejoin": "round",
+            "stroke-linecap": "round"
+        });
+        const zoneTrace = creerElementGraphique("g", {
+            "clip-path": `url(#decoupe-graphique-${affichage.id})`
+        });
+        zoneTrace.appendChild(ligne);
+        svg.appendChild(zoneTrace);
+        const precisionTrace = pointsTrace.length < pointsVisibles.length
+            ? " · tracé simplifié"
+            : "";
+
+        [0, 0.5, 1].forEach((ratio, index) => {
+            const date = new Date(debutFenetre + ratio * dureeMs);
+            const etiquette = date.toLocaleTimeString("fr-FR", {
+                hour: "2-digit", minute: "2-digit"
+            });
+            svg.appendChild(creerElementGraphique("text", {
+                x: margeGauche + ratio * largeur,
+                y: margeHaut + hauteur + 22,
+                "text-anchor": index === 0 ? "start" : index === 2 ? "end" : "middle",
+                class: "graphique-etiquette"
+            }, etiquette));
+        });
+
+        return {
+            svg,
+            legende: `${pointsVisibles.length} mesures${precisionTrace} sur ${etat.dureeMinutes} min · ` +
+                `${unite ? `Unité : ${unite} · ` : ""}` +
+                `Min. ${formaterValeurGraphique(min)}${unite ? ` ${unite}` : ""} · ` +
+                `Max. ${formaterValeurGraphique(max)}${unite ? ` ${unite}` : ""}`
+        };
+    }
+
+    async function chargerGraphique(carte, variable, affichage, etat) {
+        const zone = carte.querySelector(".zone-svg-graphique");
+        const legende = carte.querySelector(".legende-graphique");
+        if (!zone || !legende) return false;
+
+        const revision = (carte._revisionGraphique || 0) + 1;
+        carte._revisionGraphique = revision;
+        try {
+            const historique = await envoyerRequete(
+                `/api/historique/variables/${variable.id}/mesures?periode_minutes=${etat.dureeMinutes}`
+            );
+            if (carte._revisionGraphique !== revision) return false;
+
+            const points = historique.map(mesure => ({
+                valeur: Number(mesure.valeur),
+                date: mesure.date_mesure
+            })).filter(point => Number.isFinite(point.valeur));
+            const rendu = creerSvgGraphique(points, affichage, variable.unite || "", etat);
+            if (rendu.svg) {
+                zone.replaceChildren(rendu.svg);
+                legende.textContent = rendu.legende;
+            } else {
+                const message = document.createElement("p");
+                message.className = "message";
+                message.textContent = rendu.message;
+                zone.replaceChildren(message);
+                legende.textContent = `${etat.dureeMinutes} dernières minutes`;
+            }
+            return true;
+        } catch (erreur) {
+            if (carte._revisionGraphique !== revision) return false;
+            const message = document.createElement("p");
+            message.className = "message erreur";
+            message.textContent = "Impossible de charger le graphique.";
+            zone.replaceChildren(message);
+            console.error("Erreur de graphique :", erreur);
+            return false;
+        }
+    }
+
+    function actualiserVisuelJauge(carte, valeurBrute, unite, min, max, seuilPct) {
+        if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) return;
+        const valeurDisponible = valeurBrute !== null && valeurBrute !== undefined &&
+            Number.isFinite(Number(valeurBrute));
+        const valeurCourante = Number(valeurBrute);
+        const position = valeurDisponible
+            ? (valeurCourante - min) / (max - min) * 100
+            : 0;
+        const horsBornes = valeurDisponible && (position < 0 || position > 100);
+        let classeEtat = "etat-attente";
+        let texteEtat = "En attente";
+        if (valeurDisponible && horsBornes) {
+            classeEtat = "etat-hors-ligne";
+            texteEtat = valeurCourante < min ? "Sous la borne min." : "Au-dessus de la borne max.";
+        } else if (valeurDisponible && (position <= seuilPct || position >= 100 - seuilPct)) {
+            classeEtat = "etat-attention";
+            texteEtat = "Zone de vigilance";
+        } else if (valeurDisponible) {
+            classeEtat = "etat-connecte";
+            texteEtat = "Zone normale";
+        }
+
+        const barre = carte.querySelector(".jauge-barre");
+        const marqueur = carte.querySelector(".jauge-marqueur");
+        const badge = carte.querySelector(".badge-etat");
+        const bornes = carte.querySelectorAll(".bornes-jauge span");
+        if (!barre || !marqueur || !badge || bornes.length < 2) return;
+
+        const orangeFin = 100 - seuilPct;
+        barre.style.background =
+            `linear-gradient(90deg, #f59e0b 0%, #f59e0b ${seuilPct}%, ` +
+            `#22c55e ${seuilPct}%, #22c55e ${orangeFin}%, ` +
+            `#f59e0b ${orangeFin}%, #f59e0b 100%)`;
+        marqueur.style.left = `${Math.max(0, Math.min(100, position))}%`;
+        marqueur.style.backgroundColor = horsBornes
+            ? "#dc2626"
+            : classeEtat === "etat-attention" ? "#d97706"
+                : classeEtat === "etat-connecte" ? "#16a34a" : "#64748b";
+        barre.setAttribute("aria-valuemin", String(min));
+        barre.setAttribute("aria-valuemax", String(max));
+        if (valeurDisponible) barre.setAttribute("aria-valuenow", String(valeurCourante));
+        definirBadgeEtat(badge, classeEtat, texteEtat);
+        bornes[0].textContent = `${formaterValeurGraphique(min)}${unite ? ` ${unite}` : ""}`;
+        bornes[1].textContent = `${formaterValeurGraphique(max)}${unite ? ` ${unite}` : ""}`;
+    }
 
     function actualiserEtiquetteFraicheur(element, variable) {
         const horodatage = variable.date_derniere_mesure;
@@ -498,8 +830,6 @@ async function initialiserDashboard() {
                 variables: variables.map(variable => [
                     variable.id,
                     variable.nom,
-                    variable.derniere_valeur,
-                    variable.date_derniere_mesure,
                     variable.unite,
                     variable.actif
                 ]),
@@ -513,10 +843,7 @@ async function initialiserDashboard() {
                     affichage.visible
                 ]),
                 jauges: reglagesJauges.map(reglage => [
-                    reglage.preference_id,
-                    reglage.borne_min,
-                    reglage.borne_max,
-                    reglage.seuil_avertissement_pct
+                    reglage.preference_id
                 ]),
                 tailles: taillesAffichages.map(reglage => [
                     reglage.preference_id,
@@ -524,7 +851,61 @@ async function initialiserDashboard() {
                 ])
             });
 
-            if (signatureAffichage === signatureDernierAffichage) return;
+            if (signatureAffichage === signatureDernierAffichage) {
+                for (const carte of mesuresContainer.querySelectorAll(".carte-mesure")) {
+                    const variable = variablesParId.get(Number(carte.dataset.variableId));
+                    if (!variable) continue;
+
+                    const valeur = carte.querySelector(".valeur-mesure");
+                    const derniereValeur = variable.derniere_valeur;
+                    const valeurDisponible = derniereValeur !== null &&
+                        derniereValeur !== undefined &&
+                        Number.isFinite(Number(derniereValeur));
+                    if (valeur) {
+                        valeur.textContent = valeurDisponible
+                            ? `${Number(derniereValeur).toLocaleString("fr-FR", {
+                                maximumFractionDigits: 2
+                            })}${variable.unite ? ` ${variable.unite}` : ""}`
+                            : "En attente…";
+                    }
+
+                    const actualite = carte.querySelector(".date-mesure");
+                    if (actualite) actualiserEtiquetteFraicheur(actualite, variable);
+
+                    if (carte.dataset.typeAffichage === "jauge") {
+                        const formulaireReglages = carte.querySelector(".form-reglages-carte");
+                        const min = Number(formulaireReglages?.elements.namedItem("min")?.value);
+                        const max = Number(formulaireReglages?.elements.namedItem("max")?.value);
+                        const seuilSaisi = Number(
+                            formulaireReglages?.elements.namedItem("seuil")?.value
+                        );
+                        const seuil = Number.isInteger(seuilSaisi) && seuilSaisi >= 1 && seuilSaisi <= 49
+                            ? seuilSaisi
+                            : Number(carte.dataset.seuilAvertissement) || 15;
+                        actualiserVisuelJauge(
+                            carte, derniereValeur, variable.unite || "", min, max, seuil
+                        );
+                    }
+
+                    if (carte.dataset.typeAffichage === "graphique") {
+                        const affichageId = Number(carte.dataset.affichageId);
+                        const signatureMesure = JSON.stringify([
+                            variable.date_derniere_mesure,
+                            variable.derniere_valeur
+                        ]);
+                        if (dernierReleveGraphiqueParId.get(affichageId) !== signatureMesure) {
+                            const affichage = affichagesVisibles.find(
+                                element => Number(element.id) === affichageId
+                            );
+                            const etat = obtenirEtatGraphique(affichage);
+                            if (await chargerGraphique(carte, variable, affichage, etat)) {
+                                dernierReleveGraphiqueParId.set(affichageId, signatureMesure);
+                            }
+                        }
+                    }
+                }
+                return;
+            }
 
             const nouveauContenu = document.createDocumentFragment();
 
@@ -554,6 +935,9 @@ async function initialiserDashboard() {
 
                 const carte = document.createElement("article");
                 const type = affichage.type_affichage;
+                carte.dataset.affichageId = String(affichage.id);
+                carte.dataset.variableId = String(variable.id);
+                carte.dataset.typeAffichage = type;
                 const tailleDemandee =
                     taillesAffichagesParId.get(Number(affichage.id)) || "auto";
                 const tailleEffective = tailleDemandee === "auto"
@@ -630,6 +1014,9 @@ async function initialiserDashboard() {
 
                     carte.append(zoneJauge, bornes, legende);
 
+                    let minJauge = 0;
+                    let maxJauge = 100;
+                    let seuilJauge = 15;
                     try {
                         const reglage = reglagesJaugesParId.get(Number(affichage.id));
                         let min = Number(reglage?.borne_min);
@@ -641,6 +1028,7 @@ async function initialiserDashboard() {
                             reglage?.borne_max !== undefined &&
                             Number.isFinite(min) && Number.isFinite(max) && min < max;
                         const seuilPct = Number(reglage?.seuil_avertissement_pct) || 15;
+                        seuilJauge = seuilPct;
 
                         if (!bornesDefinies) {
                             const historique = await envoyerRequete(
@@ -660,6 +1048,9 @@ async function initialiserDashboard() {
                                 max = 100;
                             }
                         }
+
+                        minJauge = min;
+                        maxJauge = max;
 
                         const valeurCourante = Number(derniereValeur);
                         const position = valeurDisponible
@@ -710,165 +1101,193 @@ async function initialiserDashboard() {
                         borneDroite.textContent = `${afficherNombre(max)}${unite ? ` ${unite}` : ""}`;
                         legende.textContent = bornesDefinies
                             ? `Seuil orange : ${seuilPct} % à chaque extrémité`
-                            : "Bornes provisoires calculées depuis l’historique ; définis-les dans Personnalisation.";
+                            : "Bornes proposées depuis l’historique ; modifiables dans Réglages.";
                     } catch (erreur) {
                         legende.textContent = "Réglages de jauge indisponibles.";
                         console.error("Erreur de jauge :", erreur);
                     }
+
+                    carte.dataset.seuilAvertissement = String(seuilJauge);
+                    const panneauReglages = document.createElement("details");
+                    panneauReglages.className = "reglages-carte";
+                    const boutonReglages = document.createElement("summary");
+                    boutonReglages.className = "bouton-reglages-carte";
+                    boutonReglages.textContent = "Réglages";
+                    panneauReglages.appendChild(boutonReglages);
+
+                    const formulaireReglages = document.createElement("form");
+                    formulaireReglages.className = "form-reglages-carte";
+                    formulaireReglages.innerHTML = `
+                        <label>Minimum de la jauge
+                            <input name="min" type="number" step="any" required>
+                        </label>
+                        <label>Maximum de la jauge
+                            <input name="max" type="number" step="any" required>
+                        </label>
+                        <label>Seuil d’avertissement (%)
+                            <input name="seuil" type="number" min="1" max="49" step="1" required>
+                        </label>
+                        <button type="submit">Enregistrer</button>
+                        <small class="statut-reglages" aria-live="polite"></small>
+                    `;
+                    formulaireReglages.elements.namedItem("min").value = String(minJauge);
+                    formulaireReglages.elements.namedItem("max").value = String(maxJauge);
+                    formulaireReglages.elements.namedItem("seuil").value = String(seuilJauge);
+                    formulaireReglages.addEventListener("submit", async event => {
+                        event.preventDefault();
+                        const min = Number(formulaireReglages.elements.namedItem("min").value);
+                        const max = Number(formulaireReglages.elements.namedItem("max").value);
+                        const seuil = Number(formulaireReglages.elements.namedItem("seuil").value);
+                        const statut = formulaireReglages.querySelector(".statut-reglages");
+                        const bouton = formulaireReglages.querySelector('button[type="submit"]');
+                        if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max ||
+                            !Number.isInteger(seuil) || seuil < 1 || seuil > 49) {
+                            statut.textContent = "Le minimum doit être inférieur au maximum et le seuil doit être un entier de 1 à 49 %.";
+                            statut.classList.add("erreur-reglages");
+                            return;
+                        }
+
+                        bouton.disabled = true;
+                        statut.textContent = "Enregistrement…";
+                        statut.classList.remove("erreur-reglages");
+                        try {
+                            await envoyerRequete(`/api/jauges/${affichage.id}`, {
+                                method: "PUT",
+                                body: JSON.stringify({
+                                    borne_min: min,
+                                    borne_max: max,
+                                    seuil_avertissement_pct: seuil
+                                })
+                            });
+                            minJauge = min;
+                            maxJauge = max;
+                            seuilJauge = seuil;
+                            carte.dataset.seuilAvertissement = String(seuil);
+                            statut.textContent = "Bornes et seuil enregistrés.";
+                            actualiserVisuelJauge(
+                                carte, variable.derniere_valeur, unite,
+                                min, max, seuil
+                            );
+                            legende.textContent = `Seuil orange : ${seuil} % à chaque extrémité`;
+                        } catch (erreur) {
+                            statut.textContent = erreur.message;
+                            statut.classList.add("erreur-reglages");
+                        } finally {
+                            bouton.disabled = false;
+                        }
+                    });
+                    panneauReglages.appendChild(formulaireReglages);
+                    carte.appendChild(panneauReglages);
                 }
 
                 if (type === "graphique") {
                     carte.classList.add("affichage-graphique");
-
+                    const etatGraphique = obtenirEtatGraphique(affichage);
                     const sousTitre = document.createElement("small");
+                    sousTitre.className = "sous-titre-graphique";
                     sousTitre.textContent =
-                        `Historique des ${affichage.periode_minutes} dernières minutes`;
-                    carte.appendChild(sousTitre);
+                        "Fenêtre glissante : " + etatGraphique.dureeMinutes + " dernières minutes";
+                    const zoneGraphique = document.createElement("div");
+                    zoneGraphique.className = "zone-svg-graphique";
+                    const legende = document.createElement("small");
+                    legende.className = "legende-graphique";
+                    carte.append(sousTitre, zoneGraphique, legende);
 
-                    try {
-                        const historique = await envoyerRequete(
-                            `/api/historique/variables/${variable.id}/mesures?periode_minutes=${Number(affichage.periode_minutes) || 60}`
-                        );
+                    const panneauReglages = document.createElement("details");
+                    panneauReglages.className = "reglages-carte";
+                    const boutonReglages = document.createElement("summary");
+                    boutonReglages.className = "bouton-reglages-carte";
+                    boutonReglages.textContent = "Réglages";
+                    panneauReglages.appendChild(boutonReglages);
 
-                        const points = historique
-                            .map(m => ({
-                                valeur: Number(m.valeur),
-                                date: m.date_mesure
-                            }))
-                            .filter(p => Number.isFinite(p.valeur));
+                    const formulaireReglages = document.createElement("form");
+                    formulaireReglages.className = "form-reglages-carte";
+                    formulaireReglages.innerHTML =
+                        "<label>Durée affichée sur l’axe X (minutes)" +
+                            "<input name=\"duree\" type=\"number\" min=\"1\" max=\"525600\" step=\"1\" required>" +
+                        "</label>" +
+                        "<label>Minimum Y <span>(vide = automatique)</span>" +
+                            "<input name=\"min\" type=\"number\" step=\"any\" placeholder=\"Auto\">" +
+                        "</label>" +
+                        "<label>Maximum Y <span>(vide = automatique)</span>" +
+                            "<input name=\"max\" type=\"number\" step=\"any\" placeholder=\"Auto\">" +
+                        "</label>" +
+                        "<div class=\"actions-reglages-carte\">" +
+                            "<button type=\"submit\">Appliquer</button>" +
+                            "<button type=\"button\" class=\"bouton-secondaire\" data-auto>Y automatique</button>" +
+                        "</div>" +
+                        "<small class=\"statut-reglages\" aria-live=\"polite\"></small>";
+                    formulaireReglages.elements.namedItem("duree").value =
+                        String(etatGraphique.dureeMinutes);
+                    formulaireReglages.elements.namedItem("min").value =
+                        etatGraphique.minY ?? "";
+                    formulaireReglages.elements.namedItem("max").value =
+                        etatGraphique.maxY ?? "";
 
-                        if (points.length < 2) {
-                            const message = document.createElement("p");
-                            message.className = "message";
-                            message.textContent =
-                                "Pas assez de mesures pour tracer le graphique.";
-                            carte.appendChild(message);
-                        } else {
-                            const svgNS = "http://www.w3.org/2000/svg";
-                            const svg = document.createElementNS(svgNS, "svg");
-
-                            svg.setAttribute("viewBox", "0 0 640 280");
-                            svg.setAttribute("role", "img");
-                            svg.setAttribute(
-                                "aria-label",
-                                `Évolution de ${titre.textContent}`
-                            );
-                            svg.classList.add("graphique-svg");
-
-                            const valeurs = points.map(p => p.valeur);
-                            let min = Math.min(...valeurs);
-                            let max = Math.max(...valeurs);
-
-                            if (min === max) {
-                                const marge = Math.abs(min) * 0.1 || 1;
-                                min -= marge;
-                                max += marge;
-                            }
-
-                            const margeGauche = 72;
-                            const margeDroite = 14;
-                            const margeHaut = 14;
-                            const margeBas = 34;
-                            const largeur = 640 - margeGauche - margeDroite;
-                            const hauteur = 280 - margeHaut - margeBas;
-
-                            const creerElementSvg = (nom, attributs, texte) => {
-                                const element = document.createElementNS(svgNS, nom);
-                                Object.entries(attributs).forEach(([cle, valeur]) =>
-                                    element.setAttribute(cle, String(valeur))
-                                );
-                                if (texte !== undefined) element.textContent = texte;
-                                return element;
-                            };
-
-                            const formatValeur = valeur => Number(valeur).toLocaleString(
-                                "fr-FR",
-                                { maximumFractionDigits: 2 }
-                            );
-
-                            for (let index = 0; index <= 4; index += 1) {
-                                const ratio = index / 4;
-                                const y = margeHaut + ratio * hauteur;
-                                const valeurAxe = max - ratio * (max - min);
-                                svg.appendChild(creerElementSvg("line", {
-                                    x1: margeGauche, y1: y,
-                                    x2: margeGauche + largeur, y2: y,
-                                    class: "graphique-grille"
-                                }));
-                                svg.appendChild(creerElementSvg("text", {
-                                    x: margeGauche - 9, y: y + 4,
-                                    "text-anchor": "end", class: "graphique-etiquette"
-                                }, `${formatValeur(valeurAxe)}${unite ? ` ${unite}` : ""}`));
-                            }
-
-                            svg.appendChild(creerElementSvg("line", {
-                                x1: margeGauche, y1: margeHaut,
-                                x2: margeGauche, y2: margeHaut + hauteur,
-                                class: "graphique-axe"
-                            }));
-                            svg.appendChild(creerElementSvg("line", {
-                                x1: margeGauche, y1: margeHaut + hauteur,
-                                x2: margeGauche + largeur, y2: margeHaut + hauteur,
-                                class: "graphique-axe"
-                            }));
-
-                            const coordonnees = points.map((point, index) => {
-                                const x = margeGauche +
-                                    index / (points.length - 1) * largeur;
-
-                                const y = margeHaut + hauteur -
-                                    (point.valeur - min) / (max - min) * hauteur;
-
-                                return `${x},${y}`;
-                            }).join(" ");
-
-                            const ligne = document.createElementNS(
-                                svgNS,
-                                "polyline"
-                            );
-
-                            ligne.setAttribute("points", coordonnees);
-                            ligne.setAttribute("fill", "none");
-                            ligne.setAttribute("class", "graphique-ligne");
-                            ligne.setAttribute("stroke-linejoin", "round");
-                            ligne.setAttribute("stroke-linecap", "round");
-
-                            svg.appendChild(ligne);
-
-                            [0, points.length - 1].forEach(index => {
-                                const date = new Date(points[index].date);
-                                const etiquetteDate = Number.isNaN(date.getTime())
-                                    ? ""
-                                    : date.toLocaleTimeString("fr-FR", {
-                                        hour: "2-digit", minute: "2-digit"
-                                    });
-                                const x = margeGauche + index * largeur;
-                                svg.appendChild(creerElementSvg("text", {
-                                    x, y: margeHaut + hauteur + 22,
-                                    "text-anchor": index === 0 ? "start" : "end",
-                                    class: "graphique-etiquette"
-                                }, etiquetteDate));
-                            });
-
-                            carte.appendChild(svg);
-
-                            const legende = document.createElement("small");
-                            legende.className = "legende-graphique";
-                            legende.textContent =
-                                `${points.length} mesures · ${unite ? `Unité : ${unite} · ` : ""}` +
-                                `Min. ${formatValeur(min)}${unite ? ` ${unite}` : ""} · ` +
-                                `Max. ${formatValeur(max)}${unite ? ` ${unite}` : ""}`;
-
-                            carte.appendChild(legende);
+                    formulaireReglages.addEventListener("submit", async event => {
+                        event.preventDefault();
+                        const duree = Number(formulaireReglages.elements.namedItem("duree").value);
+                        const minTexte = formulaireReglages.elements.namedItem("min").value.trim();
+                        const maxTexte = formulaireReglages.elements.namedItem("max").value.trim();
+                        const min = minTexte === "" ? null : Number(minTexte);
+                        const max = maxTexte === "" ? null : Number(maxTexte);
+                        const statut = formulaireReglages.querySelector(".statut-reglages");
+                        if (!Number.isInteger(duree) || duree < 1 || duree > 525600 ||
+                            (min !== null && !Number.isFinite(min)) ||
+                            (max !== null && !Number.isFinite(max)) ||
+                            (min !== null && max !== null && min >= max)) {
+                            statut.textContent = "Vérifie la durée et les bornes Y : le minimum doit être inférieur au maximum.";
+                            statut.classList.add("erreur-reglages");
+                            return;
                         }
-                    } catch (erreur) {
-                        const message = document.createElement("p");
-                        message.className = "message erreur";
-                        message.textContent = "Impossible de charger le graphique.";
-                        carte.appendChild(message);
 
-                        console.error("Erreur de graphique :", erreur);
+                        etatGraphique.dureeMinutes = duree;
+                        etatGraphique.minY = min;
+                        etatGraphique.maxY = max;
+                        enregistrerEtatGraphique(affichage.id, etatGraphique);
+                        sousTitre.textContent = "Fenêtre glissante : " + duree + " dernières minutes";
+                        statut.textContent = "Réglages appliqués.";
+                        statut.classList.remove("erreur-reglages");
+                        if (await chargerGraphique(carte, variable, affichage, etatGraphique)) {
+                            dernierReleveGraphiqueParId.set(Number(affichage.id), JSON.stringify([
+                                variable.date_derniere_mesure,
+                                variable.derniere_valeur
+                            ]));
+                        }
+                    });
+
+                    formulaireReglages.querySelector("[data-auto]").addEventListener("click", async () => {
+                        etatGraphique.minY = null;
+                        etatGraphique.maxY = null;
+                        formulaireReglages.elements.namedItem("min").value = "";
+                        formulaireReglages.elements.namedItem("max").value = "";
+                        enregistrerEtatGraphique(affichage.id, etatGraphique);
+                        formulaireReglages.querySelector(".statut-reglages").textContent =
+                            "Bornes Y réglées en automatique.";
+                        await chargerGraphique(carte, variable, affichage, etatGraphique);
+                    });
+                    panneauReglages.appendChild(formulaireReglages);
+                    carte.appendChild(panneauReglages);
+
+                    if (await chargerGraphique(carte, variable, affichage, etatGraphique)) {
+                        dernierReleveGraphiqueParId.set(Number(affichage.id), JSON.stringify([
+                            variable.date_derniere_mesure,
+                            variable.derniere_valeur
+                        ]));
                     }
+                }
+
+                if (type === "valeur" || type === "carte") {
+                    const panneauReglages = document.createElement("details");
+                    panneauReglages.className = "reglages-carte";
+                    const boutonReglages = document.createElement("summary");
+                    boutonReglages.className = "bouton-reglages-carte";
+                    boutonReglages.textContent = "Réglages";
+                    const explication = document.createElement("small");
+                    explication.className = "aide-reglages-carte";
+                    explication.textContent = "Cette carte n’a pas d’axe ni de borne à régler.";
+                    panneauReglages.append(boutonReglages, explication);
+                    carte.appendChild(panneauReglages);
                 }
 
                 nouveauContenu.appendChild(carte);
