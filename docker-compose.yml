@@ -33,7 +33,7 @@ services:
       SESSION_SECRET: ${SESSION_SECRET}
       ADMIN_CREATION_SECRET: ${ADMIN_CREATION_SECRET}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       db:
         condition: service_healthy

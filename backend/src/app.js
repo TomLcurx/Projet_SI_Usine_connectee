@@ -65,6 +65,28 @@ app.use(session({
     }
 }));
 
+// Les droits d’une session existante suivent les changements de compte.
+app.use("/api", async (req, res, next) => {
+    const utilisateur = req.session.utilisateur;
+    if (!utilisateur) return next();
+
+    const [[compte]] = await db.query(
+        "SELECT identifiant, role, actif FROM utilisateurs WHERE id = ?",
+        [utilisateur.id]
+    );
+    if (!compte?.actif) {
+        return req.session.destroy(error => {
+            if (error) return next(error);
+            res.clearCookie("supervision.sid");
+            res.status(401).json({ error: "Votre compte est désactivé." });
+        });
+    }
+
+    utilisateur.identifiant = compte.identifiant;
+    utilisateur.role = compte.role;
+    next();
+});
+
 const limiterConnexion = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 10,
@@ -522,11 +544,11 @@ app.post("/api/deconnexion", (req, res, next) => {
 });
 
 // Routes existantes des automates
-app.use("/api/automates", automateRoutes);
-app.use("/api/automates", modbusRoutes);
+app.use("/api/automates", verifierConnexion, automateRoutes);
+app.use("/api/automates", verifierConnexion, modbusRoutes);
 
 // GET /api/variables : toutes les variables
-app.get("/api/variables", async (req, res) => {
+app.get("/api/variables", verifierConnexion, async (req, res) => {
     try {
         const [variables] = await db.query(
             `SELECT
