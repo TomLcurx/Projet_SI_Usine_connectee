@@ -680,6 +680,9 @@ app.get(
                     p.type_affichage,
                     p.ordre_affichage,
                     p.periode_minutes,
+                    p.mode_axe_y,
+                    p.minimum_axe_y,
+                    p.maximum_axe_y,
                     v.nom AS nom_variable,
                     v.unite,
                     v.automate_id
@@ -703,6 +706,37 @@ app.get(
         }
     }
 );
+
+// Régler uniquement l’axe vertical d’un graphique appartenant à la session.
+app.patch("/api/preferences-affichage/:id/axe-y", verifierConnexion, async (req, res) => {
+    const id = Number(req.params.id);
+    const { mode, min, max } = req.body ?? {};
+    const automatique = mode === "auto";
+    const manuelValide = mode === "manuel" && Number.isFinite(min) &&
+        Number.isFinite(max) && min < max && Number.isFinite(max - min);
+
+    if (!Number.isSafeInteger(id) || id <= 0 ||
+        !(automatique ? min === null && max === null : manuelValide)) {
+        return res.status(400).json({ error: "Échelle Y invalide." });
+    }
+
+    try {
+        const [resultat] = await db.query(
+            `UPDATE preferences_affichage
+             SET mode_axe_y = ?, minimum_axe_y = ?, maximum_axe_y = ?
+             WHERE id = ? AND utilisateur_id = ? AND type_affichage = 'graphique'`,
+            [mode, min, max, id, req.session.utilisateur.id]
+        );
+        if (resultat.affectedRows === 0) {
+            return res.status(404).json({ error: "Graphique introuvable." });
+        }
+
+        return res.json({ mode, min, max });
+    } catch (error) {
+        console.error("Erreur d’enregistrement de l’échelle Y :", error);
+        return res.status(500).json({ error: "Impossible d’enregistrer l’échelle Y." });
+    }
+});
 
 // Créer un nouvel affichage
 app.post(
