@@ -201,9 +201,18 @@ form select:focus {
 .page-application .logo-usine {
     display: flex;
     align-items: center;
+    justify-content: flex-start;
     gap: 12px;
+    width: auto;
+    height: auto;
+    margin: 0;
     padding: 0 8px 30px;
+    border-radius: 0;
+    background: none;
     color: white;
+    font-size: 16px;
+    font-weight: normal;
+    letter-spacing: normal;
 }
 
 .logo-usine > span {
