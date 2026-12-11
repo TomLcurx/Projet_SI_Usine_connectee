@@ -803,6 +803,37 @@ async function initialiserDashboard() {
         bornes[1].textContent = `${formaterValeurGraphique(max)}${unite ? ` ${unite}` : ""}`;
     }
 
+    function mesureEstPerimee(variable) {
+        const horodatage = Date.parse(variable.date_derniere_mesure);
+        const intervalleMax = Math.max(15000, (Number(variable.intervalle_ms) || 2000) * 3);
+        return !Number.isFinite(horodatage) || Date.now() - horodatage > intervalleMax;
+    }
+
+    function actualiserValeurCarte(element, variable, type) {
+        const mesure = variable.derniere_valeur;
+        const valeur = Number(mesure);
+        const disponible = mesure != null && Number.isFinite(valeur);
+
+        if (type === "etat") {
+            if (variable.type_donnee !== "boolean" || !variable.actif || !disponible || mesureEstPerimee(variable) ||
+                (valeur !== 0 && valeur !== 1)) {
+                element.dataset.etatBooleen = "indisponible";
+                element.textContent = "État indisponible";
+                return;
+            }
+
+            element.dataset.etatBooleen = valeur === 1 ? "active" : "inactif";
+            element.textContent = valeur === 1 ? "Activé" : "Non activé";
+            return;
+        }
+
+        delete element.dataset.etatBooleen;
+        const unite = variable.unite || "";
+        element.textContent = disponible
+            ? `${valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 })}${unite ? ` ${unite}` : ""}`
+            : "En attente…";
+    }
+
     function actualiserEtiquetteFraicheur(element, variable) {
         const horodatage = variable.date_derniere_mesure;
         if (!horodatage) {
@@ -813,12 +844,7 @@ async function initialiserDashboard() {
         }
 
         const date = new Date(horodatage);
-        const age = Date.now() - date.getTime();
-        const intervalleMax = Math.max(
-            15000,
-            (Number(variable.intervalle_ms) || 2000) * 3
-        );
-        const mesurePerimee = !Number.isFinite(date.getTime()) || age > intervalleMax;
+        const mesurePerimee = mesureEstPerimee(variable);
         element.classList.toggle("mesure-perimee", mesurePerimee);
         element.hidden =
             element.dataset.typeAffichage === "valeur" && !mesurePerimee;
@@ -856,7 +882,7 @@ async function initialiserDashboard() {
             actualiserEtatAutomates(automates, variables);
 
             if (nombreVariables) {
-                nombreVariables.textContent = variables.length;
+                nombreVariables.textContent = variables.filter(variable => !variable.archivee).length;
             }
 
             if (!mesuresContainer) return;
@@ -876,7 +902,7 @@ async function initialiserDashboard() {
             });
 
             const affichagesVisibles = preferences
-                .filter(affichage => Boolean(affichage.visible))
+                .filter(affichage => affichage.visible && !variablesParId.get(Number(affichage.variable_id))?.archivee)
                 .sort((a, b) =>
                     Number(a.ordre_affichage) - Number(b.ordre_affichage) ||
                     Number(a.id) - Number(b.id)
@@ -914,16 +940,7 @@ async function initialiserDashboard() {
 
                     const valeur = carte.querySelector(".valeur-mesure");
                     const derniereValeur = variable.derniere_valeur;
-                    const valeurDisponible = derniereValeur !== null &&
-                        derniereValeur !== undefined &&
-                        Number.isFinite(Number(derniereValeur));
-                    if (valeur) {
-                        valeur.textContent = valeurDisponible
-                            ? `${Number(derniereValeur).toLocaleString("fr-FR", {
-                                maximumFractionDigits: 2
-                            })}${variable.unite ? ` ${variable.unite}` : ""}`
-                            : "En attente…";
-                    }
+                    if (valeur) actualiserValeurCarte(valeur, variable, carte.dataset.typeAffichage);
 
                     const actualite = carte.querySelector(".date-mesure");
                     if (actualite) actualiserEtiquetteFraicheur(actualite, variable);
@@ -1014,16 +1031,7 @@ async function initialiserDashboard() {
                 const derniereValeur = variable.derniere_valeur;
                 const unite = variable.unite || "";
 
-                const valeurDisponible =
-                    derniereValeur !== null &&
-                    derniereValeur !== undefined &&
-                    Number.isFinite(Number(derniereValeur));
-
-                valeur.textContent = valeurDisponible
-                    ? `${Number(derniereValeur).toLocaleString("fr-FR", {
-                        maximumFractionDigits: 2
-                    })}${unite ? ` ${unite}` : ""}`
-                    : "En attente…";
+                actualiserValeurCarte(valeur, variable, type);
 
                 const actualite = document.createElement("small");
                 actualite.className = "date-mesure";
@@ -1036,8 +1044,8 @@ async function initialiserDashboard() {
                     carte.classList.add("affichage-valeur");
                 }
 
-                if (type === "carte") {
-                    carte.classList.add("affichage-carte");
+                if (type === "carte" || type === "etat") {
+                    carte.classList.add(type === "etat" ? "affichage-etat" : "affichage-carte");
                 }
 
                 if (type === "jauge") {
@@ -1357,7 +1365,7 @@ async function initialiserDashboard() {
                     }
                 }
 
-                if (type === "valeur" || type === "carte") {
+                if (type === "valeur" || type === "carte" || type === "etat") {
                     const panneauReglages = document.createElement("details");
                     panneauReglages.className = "reglages-carte";
                     const boutonReglages = document.createElement("summary");
@@ -1648,7 +1656,18 @@ async function initialiserPersonnalisation() {
         document.querySelector("#role-utilisateur").textContent =
             roles[utilisateur.role] || utilisateur.role;
 
-        const variables = await envoyerRequete("/api/variables");
+        const variables = (await envoyerRequete("/api/variables")).filter(variable => !variable.archivee);
+
+        const optionEtat = champType.querySelector('option[value="etat"]');
+        function actualiserOptionEtat() {
+            const variable = variables.find(item => String(item.id) === champVariable.value);
+            optionEtat.disabled = variable?.type_donnee !== "boolean";
+            if (optionEtat.disabled && champType.value === "etat") {
+                champType.value = "carte";
+            }
+        }
+        champVariable.addEventListener("change", actualiserOptionEtat);
+        actualiserOptionEtat();
 
         champVariable.replaceChildren();
 
@@ -1713,7 +1732,7 @@ async function initialiserPersonnalisation() {
                     const details = document.createElement("small");
                     details.textContent =
                         `Variable : ${affichage.nom_variable} · ` +
-                        `Type : ${affichage.type_affichage} · ` +
+                        `Type : ${affichage.type_affichage === "etat" ? "État booléen" : affichage.type_affichage} · ` +
                         `Taille : ${taillesAffichages.find(taille => Number(taille.preference_id) === Number(affichage.id))?.taille || "auto"} · ` +
                         `Période : ${affichage.periode_minutes} min · ` +
                         `Ordre : ${affichage.ordre_affichage} · ` +
@@ -1734,6 +1753,7 @@ async function initialiserPersonnalisation() {
                         champTitre.value = affichage.titre || "";
                         champVariable.value = String(affichage.variable_id);
                         champType.value = affichage.type_affichage;
+                        actualiserOptionEtat();
                         champTaille.value = taillesAffichages.find(
                             taille => Number(taille.preference_id) === Number(affichage.id)
                         )?.taille || "auto";
@@ -1812,6 +1832,7 @@ async function initialiserPersonnalisation() {
 
         function reinitialiserFormulaire() {
             formulaireAffichage.reset();
+            actualiserOptionEtat();
             champId.value = "";
             champTaille.value = "auto";
             champPeriode.value = "60";
@@ -2515,6 +2536,17 @@ async function initialiserConfigurationIndustrielle() {
     const messageVariable = document.querySelector("#message-variable");
     const messageListe = document.querySelector("#message-configurations");
     const liste = document.querySelector("#liste-configurations");
+    const dialogSuppression = document.querySelector("#dialog-suppression-variable");
+    const nomSuppression = document.querySelector("#nom-suppression-variable");
+
+    function demanderSuppression(variable) {
+        nomSuppression.textContent = variable.nom;
+        dialogSuppression.returnValue = "annuler";
+        return new Promise(resolve => {
+            dialogSuppression.addEventListener("close", () => resolve(dialogSuppression.returnValue), { once: true });
+            dialogSuppression.showModal();
+        });
+    }
 
     try {
         const session = await envoyerRequete("/api/session");
@@ -2656,50 +2688,31 @@ async function initialiserConfigurationIndustrielle() {
                     });
                     bloc.appendChild(boutonModifier);
 
-                    // Bouton de désactivation de la variable
-                    const boutonDesactiver = document.createElement("button");
-                    boutonDesactiver.type = "button";
-                    boutonDesactiver.className = "bouton-secondaire";
-                    boutonDesactiver.textContent = variable.actif
-                        ? "Désactiver"
-                        : "Déjà désactivée";
-                    boutonDesactiver.disabled = !variable.actif;
+                    const boutonSupprimer = document.createElement("button");
+                    boutonSupprimer.type = "button";
+                    boutonSupprimer.className = "bouton-secondaire";
+                    boutonSupprimer.textContent = "Supprimer";
+                    boutonSupprimer.addEventListener("click", async () => {
+                        const choix = await demanderSuppression(variable);
+                        if (!["garder", "supprimer"].includes(choix)) return;
 
-                    boutonDesactiver.addEventListener("click", async () => {
-                        if (!confirm(
-                            `Désactiver la variable "${variable.nom}" ?\n\n` +
-                            "Elle ne sera plus acquise, mais son historique sera conservé."
-                        )) {
-                            return;
-                        }
-
-                        boutonDesactiver.disabled = true;
-
+                        boutonSupprimer.disabled = true;
                         try {
                             const resultat = await envoyerRequete(
-                                `/api/automates/${automate.id}/variables/${variable.id}`,
+                                `/api/automates/${automate.id}/variables/${variable.id}?historique=${choix}`,
                                 { method: "DELETE" }
                             );
-
-                            afficherMessage(
-                                messageListe,
-                                resultat.message
-                            );
-
+                            if (formulaireVariable.dataset.variableId === String(variable.id)) {
+                                terminerModificationVariable();
+                            }
                             await chargerConfigurations();
-
+                            afficherMessage(messageListe, resultat.message);
                         } catch (erreur) {
-                            afficherMessage(
-                                messageListe,
-                                `Erreur : ${erreur.message}`,
-                                true
-                            );
-
-                            boutonDesactiver.disabled = false;
+                            afficherMessage(messageListe, `Erreur : ${erreur.message}`, true);
+                            boutonSupprimer.disabled = false;
                         }
                     });
-
-                    bloc.appendChild(boutonDesactiver);
+                    bloc.appendChild(boutonSupprimer);
 
                 }
                 if (variables.length === 0) {

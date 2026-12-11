@@ -232,7 +232,7 @@ router.get("/:id/variables", async (req, res) => {
                     intervalle_ms, grandeur, facteur_conversion,
                     offset_conversion, ecriture_autorisee
              FROM variables
-             WHERE automate_id = ?
+             WHERE automate_id = ? AND archivee = FALSE
              ORDER BY id`,
             [automateId]
         );
@@ -432,7 +432,7 @@ router.put("/:automateId/variables/:variableId", verifierAdmin, async (req, res)
                  type_donnee = ?, unite = ?, actif = ?, intervalle_ms = ?,
                  grandeur = ?, facteur_conversion = ?, offset_conversion = ?,
                  ecriture_autorisee = ?
-             WHERE id = ? AND automate_id = ?`,
+             WHERE id = ? AND automate_id = ? AND archivee = FALSE`,
             [
                 nom.trim(), adresse_registre, type_registre, type_donnee,
                 unite, actif, intervalle_ms, grandeur.trim(),
@@ -443,7 +443,7 @@ router.put("/:automateId/variables/:variableId", verifierAdmin, async (req, res)
 
         if (resultat.affectedRows === 0) {
             const [existantes] = await db.query(
-                "SELECT id FROM variables WHERE id = ? AND automate_id = ?",
+                "SELECT id FROM variables WHERE id = ? AND automate_id = ? AND archivee = FALSE",
                 [variableId, automateId]
             );
             if (existantes.length === 0) {
@@ -461,66 +461,42 @@ router.put("/:automateId/variables/:variableId", verifierAdmin, async (req, res)
 
 /**
  * DELETE /api/automates/:automateId/variables/:variableId
- * Désactiver une variable sans supprimer son historique.
+ * Retirer une variable et, sur choix explicite, supprimer ses mesures.
  */
-router.delete(
-    "/:automateId/variables/:variableId",
-    verifierAdmin,
-    async (req, res) => {
-        try {
-            const automateId = Number(req.params.automateId);
-            const variableId = Number(req.params.variableId);
-
-            if (
-                !Number.isInteger(automateId) || automateId <= 0 ||
-                !Number.isInteger(variableId) || variableId <= 0
-            ) {
-                return res.status(400).json({
-                    error: "Identifiants invalides."
-                });
-            }
-
-            const [variables] = await db.query(
-                `SELECT id, nom, actif
-                 FROM variables
-                 WHERE id = ? AND automate_id = ?`,
-                [variableId, automateId]
-            );
-
-            if (variables.length === 0) {
-                return res.status(404).json({
-                    error: "Variable introuvable pour cet automate."
-                });
-            }
-
-            if (!variables[0].actif) {
-                return res.json({
-                    message: "Cette variable est déjà désactivée."
-                });
-            }
-
-            await db.query(
-                `UPDATE variables
-                 SET actif = FALSE
-                 WHERE id = ? AND automate_id = ?`,
-                [variableId, automateId]
-            );
-
-            return res.json({
-                message: "Variable désactivée. Son historique a été conservé."
-            });
-
-        } catch (error) {
-            console.error(
-                "Erreur de désactivation de la variable :",
-                error
-            );
-
-            return res.status(500).json({
-                error: "Impossible de désactiver la variable."
-            });
-        }
+router.delete("/:automateId/variables/:variableId", verifierAdmin, async (req, res) => {
+    const automateId = Number(req.params.automateId);
+    const variableId = Number(req.params.variableId);
+    if (!Number.isSafeInteger(automateId) || automateId <= 0 ||
+        !Number.isSafeInteger(variableId) || variableId <= 0) {
+        return res.status(400).json({ error: "Identifiants invalides." });
     }
-);
+
+    const choixHistorique = req.query.historique ?? "garder";
+    if (choixHistorique !== "garder" && choixHistorique !== "supprimer") {
+        return res.status(400).json({ error: "Choix de conservation de l’historique invalide." });
+    }
+
+    try {
+        const supprimerHistorique = choixHistorique === "supprimer";
+        const requete = supprimerHistorique
+            ? "DELETE FROM variables WHERE id = ? AND automate_id = ?"
+            : `UPDATE variables
+               SET archivee = TRUE, actif = FALSE, ecriture_autorisee = FALSE
+               WHERE id = ? AND automate_id = ?`;
+        const [resultat] = await db.query(requete, [variableId, automateId]);
+        if (resultat.affectedRows === 0) {
+            return res.status(404).json({ error: "Variable introuvable pour cet automate." });
+        }
+
+        return res.json({
+            message: supprimerHistorique
+                ? "Variable et historique supprimés."
+                : "Variable retirée. Son historique est conservé."
+        });
+    } catch (error) {
+        console.error("Erreur lors du retrait de la variable :", error);
+        return res.status(500).json({ error: "Impossible de retirer la variable." });
+    }
+});
 
 module.exports = router;

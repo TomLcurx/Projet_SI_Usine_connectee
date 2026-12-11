@@ -12,6 +12,28 @@ const PORT = process.env.PORT || 3000;
 app.use("/api/historique", historiqueRoutes);
 
 async function demarrerServeur() {
+    await db.query("ALTER TABLE variables ADD COLUMN IF NOT EXISTS archivee BOOLEAN NOT NULL DEFAULT FALSE");
+
+    const [[typeAffichage]] = await db.query(`
+        SELECT COLUMN_TYPE AS definition
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'preferences_affichage' AND COLUMN_NAME = 'type_affichage'
+    `);
+    if (typeAffichage && !typeAffichage.definition.includes("'etat'")) {
+        await db.query(`
+            ALTER TABLE preferences_affichage
+            MODIFY COLUMN type_affichage ENUM('valeur', 'carte', 'jauge', 'graphique', 'etat')
+                NOT NULL DEFAULT 'carte'
+        `);
+        await db.query(`
+            UPDATE preferences_affichage p
+            INNER JOIN variables v ON v.id = p.variable_id
+            SET p.type_affichage = 'etat'
+            WHERE p.type_affichage = 'carte' AND v.type_donnee = 'boolean'
+        `);
+    }
+
     await db.query(`
         ALTER TABLE preferences_affichage
             ADD COLUMN IF NOT EXISTS titre VARCHAR(100) DEFAULT NULL,

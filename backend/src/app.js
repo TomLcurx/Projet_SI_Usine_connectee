@@ -558,8 +558,10 @@ app.get("/api/variables", verifierConnexion, async (req, res) => {
                 v.adresse_registre,
                 v.type_registre,
                 v.type_donnee,
+                v.intervalle_ms,
                 v.unite,
                 v.actif,
+                v.archivee,
                 v.date_creation,
                 (
                     SELECT m.valeur
@@ -682,8 +684,18 @@ const typesAffichageAutorises = [
     "valeur",
     "carte",
     "jauge",
-    "graphique"
+    "graphique",
+    "etat"
 ];
+
+async function typeAffichageCompatible(connexion, variableId, type) {
+    if (type !== "etat") return true;
+    const [[variable]] = await connexion.query(
+        "SELECT type_donnee FROM variables WHERE id = ? AND archivee = FALSE",
+        [variableId]
+    );
+    return variable?.type_donnee === "boolean";
+}
 
 // Récupérer tous les affichages de l'utilisateur connecté
 app.get(
@@ -798,6 +810,10 @@ app.post(
         }
 
         try {
+            if (!await typeAffichageCompatible(db, variableId, type_affichage)) {
+                return res.status(400).json({ error: "Un état booléen requiert une variable booléenne." });
+            }
+
             const [resultat] = await db.query(
                 `INSERT INTO preferences_affichage
                     (
@@ -908,6 +924,11 @@ app.put(
                     });
                 }
 
+                if (!await typeAffichageCompatible(connexion, variableId, preference.type_affichage)) {
+                    await connexion.rollback();
+                    return res.status(400).json({ error: "Un état booléen requiert une variable booléenne." });
+                }
+
                 // Modifier uniquement la préférence de cet utilisateur
                 const [resultat] = await connexion.query(
                     `UPDATE preferences_affichage
@@ -1015,6 +1036,10 @@ app.put(
         }
 
         try {
+            if (!await typeAffichageCompatible(db, variableId, type_affichage)) {
+                return res.status(400).json({ error: "Un état booléen requiert une variable booléenne." });
+            }
+
             const [resultat] = await db.query(
                 `UPDATE preferences_affichage p
                  INNER JOIN variables v ON v.id = ?
