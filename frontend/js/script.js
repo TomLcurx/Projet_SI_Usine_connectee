@@ -43,16 +43,59 @@ async function envoyerRequete(url, options = {}) {
     return donnees;
 }
 
+const boutonMenuMobile = document.querySelector(".bouton-menu-mobile");
+
+if (boutonMenuMobile) {
+    const volet = document.querySelector("#navigation-laterale");
+    const fond = document.querySelector(".fond-menu-mobile");
+    const contenu = document.querySelector(".contenu-principal");
+    const formatMobile = window.matchMedia("(max-width: 900px)");
+
+    function afficherMenu(ouvert) {
+        const mobile = formatMobile.matches;
+        const visible = mobile && ouvert;
+        document.body.classList.toggle("menu-mobile-ouvert", visible);
+        boutonMenuMobile.setAttribute("aria-expanded", String(visible));
+        boutonMenuMobile.setAttribute("aria-label", visible ? "Fermer le menu" : "Ouvrir le menu");
+        volet.inert = mobile && !visible;
+        contenu.inert = visible;
+        fond.hidden = !visible;
+    }
+
+    function fermerMenu() {
+        afficherMenu(false);
+        boutonMenuMobile.focus();
+    }
+
+    boutonMenuMobile.addEventListener("click", () => {
+        afficherMenu(boutonMenuMobile.getAttribute("aria-expanded") !== "true");
+    });
+    fond.addEventListener("click", fermerMenu);
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && boutonMenuMobile.getAttribute("aria-expanded") === "true") {
+            fermerMenu();
+        }
+    });
+    formatMobile.addEventListener("change", () => afficherMenu(false));
+    afficherMenu(false);
+}
+
 // Gestion du lien réservé aux administrateurs
 const liensAdministration = document.querySelectorAll(
     "[data-admin-only]"
 );
 
-if (liensAdministration.length > 0) {
+const iconeProfil = document.querySelector(".profil-utilisateur .icone-utilisateur");
+
+if (liensAdministration.length > 0 || iconeProfil) {
     envoyerRequete("/api/session")
         .then(({ utilisateur }) => {
             const estAdministrateur =
                 utilisateur?.role === "admin";
+
+            if (iconeProfil && estAdministrateur) {
+                iconeProfil.src = "../images/icone-administrateur.png";
+            }
 
             liensAdministration.forEach(lien => {
                 lien.hidden = !estAdministrateur;
@@ -1974,10 +2017,13 @@ async function initialiserHistorique() {
         "#role-utilisateur"
     );
 
-    let mesuresActuelles = [];
-    let variableActuelle = null;
+    const pagination = document.querySelector("#pagination-historique");
+    const precedente = document.querySelector("#historique-precedente");
+    const suivante = document.querySelector("#historique-suivante");
+    const indicateurPage = document.querySelector("#historique-page");
+    let selection = null;
+    let resultat = null;
     let variables = [];
-    let plageSelectionnee = null;
 
     // Vérification de la session utilisateur.
     try {
@@ -2102,150 +2148,112 @@ async function initialiserHistorique() {
             return;
         }
 
+        const parametres = new URLSearchParams();
+        let nomPlage;
+        if (plagePersonnalisee) {
+            const finIncluse = new Date(finSaisie);
+            finIncluse.setSeconds(59, 999);
+            parametres.set("date_debut", new Date(debutSaisi).toISOString());
+            parametres.set("date_fin", finIncluse.toISOString());
+            nomPlage = `${debutSaisi}_${finSaisie}`;
+        } else if (toutes) {
+            parametres.set("toutes", "1");
+            nomPlage = "complet";
+        } else {
+            const maintenant = Date.now();
+            parametres.set("date_debut", new Date(maintenant - periode * 60000).toISOString());
+            parametres.set("date_fin", new Date(maintenant).toISOString());
+            nomPlage = `${periode}min`;
+        }
+
+        const variable = variables.find(element => Number(element.id) === variableId);
+        await chargerPage({ variable, parametres, nomPlage }, 1);
+    }
+
+    function actualiserPagination(enChargement) {
+        pagination.hidden = !resultat || resultat.nombrePages <= 1;
+        precedente.disabled = enChargement || !resultat || resultat.page <= 1;
+        suivante.disabled = enChargement || !resultat || resultat.page >= resultat.nombrePages;
+        boutonExporter.disabled = enChargement || !resultat?.total;
+        indicateurPage.textContent = resultat?.nombrePages
+            ? `Page ${resultat.page} sur ${resultat.nombrePages}`
+            : "";
+    }
+
+    function dessinerMesures(mesures, variable) {
+        const fragment = document.createDocumentFragment();
+        for (const mesure of mesures) {
+            const ligne = document.createElement("tr");
+            const date = document.createElement("td");
+            const valeur = document.createElement("td");
+            date.textContent = new Date(mesure.date_mesure).toLocaleString("fr-FR");
+            const nombre = Number(mesure.valeur).toLocaleString("fr-FR", { maximumFractionDigits: 4 });
+            valeur.textContent = variable.unite ? `${nombre} ${variable.unite}` : nombre;
+            ligne.append(date, valeur);
+            fragment.appendChild(ligne);
+        }
+        if (mesures.length === 0) {
+            const ligne = document.createElement("tr");
+            const cellule = document.createElement("td");
+            cellule.colSpan = 2;
+            cellule.textContent = "Aucune mesure trouvée pour cette période.";
+            ligne.appendChild(cellule);
+            fragment.appendChild(ligne);
+        }
+        tableau.replaceChildren(fragment);
+    }
+
+    async function chargerPage(recherche, page) {
         boutonRechercher.disabled = true;
-        boutonExporter.disabled = true;
-
-        afficherMessage(
-            message,
-            "Récupération des mesures en cours..."
-        );
-
-        tableau.replaceChildren();
+        actualiserPagination(true);
+        afficherMessage(message, "Récupération des mesures en cours…");
 
         try {
-            const parametres = new URLSearchParams();
-            if (plagePersonnalisee) {
-                parametres.set(
-                    "date_debut",
-                    new Date(debutSaisi).toISOString()
-                );
-                parametres.set(
-                    "date_fin",
-                    (() => {
-                        const finIncluse = new Date(finSaisie);
-                        finIncluse.setSeconds(59, 999);
-                        return finIncluse.toISOString();
-                    })()
-                );
-                plageSelectionnee = `${debutSaisi}_${finSaisie}`;
-            } else if (toutes) {
-                parametres.set("toutes", "1");
-                plageSelectionnee = "complet";
-            } else {
-                parametres.set("periode_minutes", String(periode));
-                plageSelectionnee = `${periode}min`;
-            }
-            const urlHistorique =
-                `/api/historique/variables/${variableId}/mesures?${parametres}`;
-
-            const mesures = await envoyerRequete(urlHistorique);
-
-            mesuresActuelles = mesures;
-            variableActuelle = variables.find(
-                variable => Number(variable.id) === variableId
-            );
-
-            nombreMesures.textContent =
-                `${mesures.length} mesure(s) récupérée(s).`;
-
-            if (!toutes && mesures.length === 20000) {
-                afficherMessage(
-                    message,
-                    "Limite de 20 000 mesures atteinte : réduisez la période avant l’export.",
-                    true
-                );
-            }
-
-            if (mesures.length === 0) {
-                const ligne = document.createElement("tr");
-                const cellule = document.createElement("td");
-
-                cellule.colSpan = 2;
-                cellule.textContent =
-                    "Aucune mesure trouvée pour cette période.";
-
-                ligne.appendChild(cellule);
-                tableau.appendChild(ligne);
-
-                afficherMessage(
-                    message,
-                    "Recherche terminée. Aucune mesure disponible."
-                );
-
-                return;
-            }
-
-            // Affichage des mesures du plus récent au plus ancien.
-            const fragment = document.createDocumentFragment();
-
-            [...mesures].reverse().forEach(mesure => {
-                const ligne = document.createElement("tr");
-
-                const celluleDate = document.createElement("td");
-                const celluleValeur = document.createElement("td");
-
-                celluleDate.textContent = new Date(
-                    mesure.date_mesure
-                ).toLocaleString("fr-FR");
-
-                celluleValeur.textContent =
-                    `${Number(mesure.valeur).toLocaleString("fr-FR", {
-                        maximumFractionDigits: 4
-                    })}${variableActuelle.unite
-                        ? ` ${variableActuelle.unite}`
-                        : ""
-                    }`;
-
-                ligne.append(celluleDate, celluleValeur);
-                fragment.appendChild(ligne);
-            });
-
-            tableau.appendChild(fragment);
-
-            boutonExporter.disabled = false;
-
-            afficherMessage(
-                message,
-                "Historique récupéré avec succès."
-            );
-
+            const parametres = new URLSearchParams(recherche.parametres);
+            parametres.set("page", String(page));
+            const url = `/api/historique/variables/${recherche.variable.id}/mesures?${parametres}`;
+            const donnees = await envoyerRequete(url);
+            recherche.parametres.set("avant_id", donnees.avantId);
+            selection = recherche;
+            resultat = donnees;
+            nombreMesures.textContent = `${donnees.total.toLocaleString("fr-FR")} mesure(s) au total.`;
+            dessinerMesures(donnees.mesures, recherche.variable);
+            afficherMessage(message, donnees.total
+                ? "Historique récupéré avec succès."
+                : "Recherche terminée. Aucune mesure disponible.");
         } catch (erreur) {
-            mesuresActuelles = [];
-            variableActuelle = null;
-
-            nombreMesures.textContent =
-                "Erreur lors de la recherche.";
-
-            afficherMessage(
-                message,
-                `Impossible de récupérer l'historique : ${erreur.message}`,
-                true
-            );
-
-            console.error("Erreur historique :", erreur);
-
+            afficherMessage(message, `Impossible de récupérer l’historique : ${erreur.message}`, true);
         } finally {
             boutonRechercher.disabled = false;
+            actualiserPagination(false);
         }
     }
 
-    boutonRechercher.addEventListener(
-        "click",
-        rechercherHistorique
-    );
+    boutonRechercher.addEventListener("click", rechercherHistorique);
+    precedente.addEventListener("click", () => chargerPage(selection, resultat.page - 1));
+    suivante.addEventListener("click", () => chargerPage(selection, resultat.page + 1));
 
-    // Export CSV des mesures récupérées.
-    boutonExporter.addEventListener("click", () => {
-        if (
-            mesuresActuelles.length === 0 ||
-            !variableActuelle
-        ) {
-            afficherMessage(
-                message,
-                "Aucune mesure à exporter.",
-                true
+    // Exporter la sélection entière, indépendamment de la page affichée.
+    boutonExporter.addEventListener("click", async () => {
+        if (!selection || !resultat?.total) return;
+
+        const { variable: variableActuelle, parametres, nomPlage: plageSelectionnee } = selection;
+        const requete = new URLSearchParams(parametres);
+        requete.set("export_csv", "1");
+        boutonRechercher.disabled = true;
+        actualiserPagination(true);
+        afficherMessage(message, "Préparation de l’export CSV…");
+        let mesuresActuelles;
+        try {
+            mesuresActuelles = await envoyerRequete(
+                `/api/historique/variables/${variableActuelle.id}/mesures?${requete}`
             );
+        } catch (erreur) {
+            afficherMessage(message, `Impossible d’exporter les mesures : ${erreur.message}`, true);
             return;
+        } finally {
+            boutonRechercher.disabled = false;
+            actualiserPagination(false);
         }
 
         function echapperCSV(valeur) {

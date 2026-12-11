@@ -3,13 +3,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Personnalisation - Usine Connectée</title>
-    <link rel="stylesheet" href="../style.css">
-    <script src="../js/script.js" defer></script>
+    <link rel="stylesheet" href="../style.css?v=mobile-historique">
+    <script src="../js/script.js?v=mobile-historique" defer></script>
 </head>
 <body class="page-application">
-    <aside class="barre-laterale">
+    <div class="entete-mobile">
+        <button class="bouton-menu-mobile" type="button" aria-controls="navigation-laterale"
+                aria-expanded="false" aria-label="Ouvrir le menu">
+            <span aria-hidden="true"></span>
+        </button>
+        <div class="marque-mobile">
+            <img src="../images/logo-usine-connectee.png?v=2" alt="">
+            <strong>Usine Connectée</strong>
+        </div>
+    </div>
+    <div class="fond-menu-mobile" hidden></div>
+
+    <aside id="navigation-laterale" class="barre-laterale">
         <div class="logo-usine">
-            <span>UC</span>
+            <img class="symbole-usine" src="../images/logo-usine-connectee.png?v=2" alt="">
             <div>
                 <strong>Usine Connectée</strong>
                 <small>Supervision industrielle</small>
@@ -40,7 +52,7 @@
 
             <div class="actions-haut">
                 <div class="profil-utilisateur">
-                    <span class="icone-utilisateur">U</span>
+                    <img class="icone-utilisateur" src="../images/icone-utilisateur.png" alt="">
                     <div>
                         <strong id="nom-utilisateur">Utilisateur</strong>
                         <small id="role-utilisateur">Chargement...</small>
@@ -86,27 +98,27 @@
                 </select>
 
                 <label for="affichage-type">Type d'affichage</label>
-                <select id="affichage-type" required>
+                <select id="affichage-type" aria-describedby="aide-type-affichage" required>
                     <option value="valeur">Valeur simple</option>
                     <option value="carte" selected>Carte</option>
                     <option value="jauge">Jauge</option>
                     <option value="graphique">Graphique</option>
                 </select>
 
+                <small id="aide-type-affichage" class="aide-type-affichage">
+                    <strong>Valeur simple</strong> affiche surtout la mesure. <strong>Carte</strong> ajoute sa date de relevé et son état de connexion.
+                </small>
+
                 <label for="affichage-taille">Taille du bloc sur le dashboard</label>
-                <select id="affichage-taille" required>
+                <select id="affichage-taille" aria-describedby="aide-taille-affichage" required>
                     <option value="auto">Automatique selon le type</option>
                     <option value="compact">Compact · 1/4 de largeur</option>
                     <option value="standard">Standard · 1/3 de largeur</option>
                     <option value="large">Large · 2/3 de largeur</option>
                     <option value="plein">Pleine largeur</option>
                 </select>
-                <small class="aide-taille-affichage">
+                <small id="aide-taille-affichage" class="aide-taille-affichage">
                     En automatique, les graphiques sont larges et les valeurs, cartes et jauges sont compactes.
-                </small>
-
-                <small class="aide-type-affichage">
-                    <strong>Valeur simple</strong> affiche surtout la mesure. <strong>Carte</strong> ajoute sa date de relevé et son état de connexion.
                 </small>
 
                 <label for="affichage-periode">Période (minutes)</label>

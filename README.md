@@ -8,7 +8,8 @@ Prototype open source de supervision industrielle : configuration d’automates 
 - Configuration des automates Modbus TCP et des variables à relever.
 - Acquisition périodique et historisation horodatée dans MariaDB.
 - Tableau de bord actualisé automatiquement, avec cartes, jauges et graphiques.
-- Personnalisation des variables affichées.
+- Personnalisation des variables affichées, des types de bloc et de leurs tailles.
+- Échelle verticale automatique ou manuelle pour chaque graphique, avec réglages conservés par compte.
 - Consultation et export CSV de l’historique par période prédéfinie ou plage de dates et d’heures.
 - Ajout et modification des automates et variables, avec fréquence d’acquisition, conversions et autorisation d’écriture (administrateur). Une variable peut être désactivée sans supprimer ses mesures.
 - Déploiement du frontend Nginx, du backend Node.js/Express et de MariaDB avec Docker Compose.
@@ -17,22 +18,28 @@ Prototype open source de supervision industrielle : configuration d’automates 
 
 - Docker Desktop (ou Docker Engine et le plugin Docker Compose).
 - Un navigateur récent.
-- Pour le mode développement sans Docker : Node.js et un serveur web local, par exemple Live Server sur le port 5500.
+- Python 3 et PyModbus pour utiliser le simulateur.
+- Un serveur web local, par exemple Live Server sur le port 5500, pour développer le frontend hors du conteneur Nginx.
 
 ## Configuration initiale
 
-À la racine du dépôt, créez un fichier `.env` à partir du fichier `backend/.env.example`, puis placez-le à la racine du projet.
+Pour une nouvelle installation, créez un fichier `.env` à côté de `docker-compose.yml`. Si une installation existe déjà, conservez sa configuration et son volume MariaDB.
 
-Adaptez les variables suivantes à votre installation :
+```dotenv
+MARIADB_ROOT_PASSWORD=remplacer_par_un_mot_de_passe_root
+MARIADB_DATABASE=supervision
+MARIADB_USER=supervision
+MARIADB_PASSWORD=remplacer_par_un_mot_de_passe_application
+DB_NAME=supervision
+DB_USER=supervision
+DB_PASSWORD=remplacer_par_un_mot_de_passe_application
+SESSION_SECRET=remplacer_par_un_secret_de_session
+ADMIN_CREATION_SECRET=remplacer_par_un_code_de_creation_admin
+```
 
-- `MARIADB_ROOT_PASSWORD` : mot de passe administrateur MariaDB.
-- `MARIADB_DATABASE` : nom de la base de données.
-- `MARIADB_USER` et `MARIADB_PASSWORD` : compte MariaDB utilisé par l'application.
-- `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` et `DB_NAME` : paramètres de connexion du backend à MariaDB.
-- `SESSION_SECRET` : secret utilisé pour sécuriser les sessions.
-- `ADMIN_CREATION_SECRET` : code secret nécessaire à la création d'un compte administrateur.
+Utilisez les mêmes valeurs pour les paires `MARIADB_DATABASE` et `DB_NAME`, `MARIADB_USER` et `DB_USER`, `MARIADB_PASSWORD` et `DB_PASSWORD`. Docker Compose configure le backend pour joindre MariaDB sur `db:3306`.
 
-Les secrets doivent être longs, aléatoires et propres à chaque installation. Ne publiez jamais le fichier `.env` et vérifiez qu'il est bien exclu du dépôt Git.
+Remplacez les valeurs d’exemple par des secrets longs et aléatoires propres à votre installation. Gardez le fichier `.env` hors de Git.
 
 ## Lancement avec Docker
 
@@ -50,7 +57,7 @@ Attendez que le service `db` soit `healthy`. L’application est alors disponibl
 - Vérification de l’API via Nginx : <http://localhost:8080/api/health>
 - API directe pour le développement : <http://localhost:3000/api/health>
 
-Créez un compte depuis le lien de création de profil. La création d’un administrateur nécessite le code défini par `ADMIN_CREATION_SECRET` dans `backend/.env`.
+Créez un compte depuis le lien de création de profil. La création d’un administrateur nécessite le code défini par `ADMIN_CREATION_SECRET` dans le fichier `.env` à la racine. Le mot de passe de connexion est choisi lors de la création du profil.
 
 Pour consulter les journaux :
 
@@ -59,6 +66,41 @@ docker compose logs -f backend
 docker compose logs -f frontend
 docker compose logs -f db
 ```
+
+## Essayer avec le simulateur Modbus
+
+Avec Docker Desktop sur macOS, ouvrez un second terminal à la racine du dépôt et lancez le simulateur sur l’hôte. L’environnement virtuel reste en dehors du dépôt.
+
+```sh
+python3 -m venv "$HOME/.venvs/si-usine-connectee"
+source "$HOME/.venvs/si-usine-connectee/bin/activate"
+python -m pip install "pymodbus==3.16.1"
+python automate.py
+```
+
+Gardez le terminal du simulateur ouvert. Dans **Gestion des automates**, ajoutez un automate actif avec l’adresse `host.docker.internal`, le port `5020` et l’identifiant d’unité `1`. Créez une variable active avec un intervalle de `2000 ms` et l’écriture désactivée.
+
+| Mesure | Type de registre | Adresse | Type de donnée | Facteur | Unité |
+| --- | --- | --- | --- | --- | --- |
+| Température | Holding | 100 | uint16 | 0,1 | °C |
+| Pression | Holding | 101 | uint16 | 0,1 | bar |
+| Vitesse | Holding | 102 | uint16 | 1 | tr/min |
+| État | Holding | 103 | uint16 | 1 | — |
+
+Laissez l’offset à zéro. Ouvrez **Historique**, choisissez la variable et lancez une recherche pour vérifier que des mesures horodatées arrivent. Pour vérifier la reconnexion, arrêtez le simulateur avec `Ctrl+C`, relancez `python automate.py` et vérifiez que de nouvelles mesures apparaissent.
+
+## Régler un graphique et exporter les mesures
+
+1. Dans **Personnalisation**, créez un affichage de type **Graphique** pour la variable de test.
+2. Dans **Tableau de bord**, ouvrez **Réglages** sur le graphique. Sélectionnez **Manuelle**, saisissez un minimum et un maximum, puis cliquez sur **Appliquer**. Le minimum doit être strictement inférieur au maximum.
+3. Vérifiez le changement sans recharger la page, puis reconnectez-vous pour retrouver les bornes enregistrées sur votre compte. Le bouton **Rétablir l’échelle automatique** laisse les mesures déterminer les bornes.
+4. Dans **Historique**, filtrez la variable par période ou par dates de début et de fin, puis exportez le résultat en CSV.
+
+## Connecter un automate physique
+
+Demandez les paramètres de la platine au responsable du labo. Le backend Docker doit pouvoir joindre l’adresse IP et le port Modbus TCP de l’automate. Sur un Mac, une fois connecté au réseau autorisé de la platine, vous pouvez tester le port avec `nc -vz -w 3 IP_AUTOMATE PORT_MODBUS`. Une connexion TCP réussie depuis le Mac confirme que le port est joignable depuis l’hôte. La lecture dans **Historique** confirme le fonctionnement depuis Docker.
+
+Dans **Gestion des automates**, utilisez l’adresse réelle, le port et l’identifiant d’unité fournis. Ajoutez un registre connu d’après la table Modbus de la platine, avec l’écriture désactivée, et comparez la première valeur à celle de référence. Si le réseau de la platine est accessible uniquement depuis le PC du banc ou un serveur du labo, hébergez le backend sur une machine autorisée ayant cet accès.
 
 ## Accès depuis le réseau local
 
@@ -70,7 +112,15 @@ Lancez les services backend et db avec Docker Compose, puis servez le dossier `f
 
 ## Persistance et arrêt
 
-Les données MariaDB sont conservées dans le volume nommé `mariadb_data`. Les scripts de `database/` montés dans le conteneur ne s’exécutent qu’à la première initialisation d’un volume vierge.
+Les données MariaDB sont conservées dans le volume nommé `mariadb_data`. Le script `database/init.sql` monté dans le conteneur s’exécute à la première initialisation d’un volume vierge. Le backend prépare aussi le schéma de personnalisation au démarrage.
+
+Pour vérifier la persistance, relevez d’abord une mesure et réglez une échelle Y. Redémarrez ensuite les services et vérifiez l’historique et l’échelle après reconnexion.
+
+```sh
+docker compose restart
+docker compose ps
+docker compose logs --tail=100 db backend frontend
+```
 
 Pour arrêter les conteneurs en conservant la base :
 
