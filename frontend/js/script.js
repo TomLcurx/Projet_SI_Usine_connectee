@@ -48,11 +48,17 @@ const liensAdministration = document.querySelectorAll(
     "[data-admin-only]"
 );
 
-if (liensAdministration.length > 0) {
+const iconeProfil = document.querySelector(".profil-utilisateur .icone-utilisateur");
+
+if (liensAdministration.length > 0 || iconeProfil) {
     envoyerRequete("/api/session")
         .then(({ utilisateur }) => {
             const estAdministrateur =
                 utilisateur?.role === "admin";
+
+            if (iconeProfil && estAdministrateur) {
+                iconeProfil.src = "../images/icone-administrateur.png";
+            }
 
             liensAdministration.forEach(lien => {
                 lien.hidden = !estAdministrateur;
