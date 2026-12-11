@@ -6,6 +6,7 @@ const taillesAutorisees = new Set([
     "auto",
     "compact",
     "standard",
+    "demi",
     "large",
     "plein"
 ]);

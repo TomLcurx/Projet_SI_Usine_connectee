@@ -90,7 +90,7 @@ async function demarrerServeur() {
     await db.query(`
         CREATE TABLE IF NOT EXISTS preferences_tailles_affichage (
             preference_id INT NOT NULL PRIMARY KEY,
-            taille ENUM('auto', 'compact', 'standard', 'large', 'plein')
+            taille ENUM('auto', 'compact', 'standard', 'large', 'plein', 'demi')
                 NOT NULL DEFAULT 'auto',
             date_modification TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                 ON UPDATE CURRENT_TIMESTAMP,
@@ -100,6 +100,20 @@ async function demarrerServeur() {
                 ON DELETE CASCADE
         )
     `);
+
+    const [[typeTaille]] = await db.query(`
+        SELECT COLUMN_TYPE AS definition
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'preferences_tailles_affichage' AND COLUMN_NAME = 'taille'
+    `);
+    if (!typeTaille.definition.includes("'demi'")) {
+        await db.query(`
+            ALTER TABLE preferences_tailles_affichage
+            MODIFY COLUMN taille ENUM('auto', 'compact', 'standard', 'large', 'plein', 'demi')
+                NOT NULL DEFAULT 'auto'
+        `);
+    }
 
     app.use("/api/jauges", jaugeRoutes);
     app.use("/api/tailles-affichage", tailleAffichageRoutes);

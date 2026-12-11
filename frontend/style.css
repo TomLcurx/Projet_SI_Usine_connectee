@@ -862,10 +862,15 @@ form select:focus {
     grid-column: span 4;
 }
 
+.carte-mesure.taille-affichage-demi {
+    grid-column: span 6;
+}
+
 .carte-mesure.taille-affichage-large {
     grid-column: span 8;
 }
 
+.carte-mesure.taille-affichage-auto,
 .carte-mesure.taille-affichage-plein {
     grid-column: span 12;
 }
@@ -885,6 +890,7 @@ form select:focus {
 @media (max-width: 620px) {
     .carte-mesure.taille-affichage-compact,
     .carte-mesure.taille-affichage-standard,
+    .carte-mesure.taille-affichage-demi,
     .carte-mesure.taille-affichage-large,
     .carte-mesure.taille-affichage-plein {
         grid-column: span 12;

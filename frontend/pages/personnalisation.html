@@ -111,16 +111,13 @@
                 </small>
 
                 <label for="affichage-taille">Taille du bloc sur le dashboard</label>
-                <select id="affichage-taille" aria-describedby="aide-taille-affichage" required>
-                    <option value="auto">Automatique selon le type</option>
+                <select id="affichage-taille" required>
                     <option value="compact">Compact · 1/4 de largeur</option>
                     <option value="standard">Standard · 1/3 de largeur</option>
+                    <option value="demi">Demi-largeur · 1/2 de largeur</option>
                     <option value="large">Large · 2/3 de largeur</option>
-                    <option value="plein">Pleine largeur</option>
+                    <option value="plein" selected>Pleine largeur</option>
                 </select>
-                <small id="aide-taille-affichage" class="aide-taille-affichage">
-                    En automatique, les graphiques sont larges et les valeurs, cartes et jauges sont compactes.
-                </small>
 
                 <fieldset id="reglages-jauge" class="reglages-jauge" hidden>
                     <legend>Bornes et couleurs de la jauge</legend>

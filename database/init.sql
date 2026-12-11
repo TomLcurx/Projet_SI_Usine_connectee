@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS preferences_jauges (
 
 CREATE TABLE IF NOT EXISTS preferences_tailles_affichage (
     preference_id INT NOT NULL PRIMARY KEY,
-    taille ENUM('auto', 'compact', 'standard', 'large', 'plein')
+    taille ENUM('auto', 'compact', 'standard', 'large', 'plein', 'demi')
         NOT NULL DEFAULT 'auto',
     date_modification TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP,

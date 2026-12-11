@@ -1005,11 +1005,8 @@ async function initialiserDashboard() {
                 carte.dataset.variableId = String(variable.id);
                 carte.dataset.typeAffichage = type;
                 const tailleDemandee =
-                    taillesAffichagesParId.get(Number(affichage.id)) || "auto";
-                const tailleEffective = tailleDemandee === "auto"
-                    ? type === "graphique" ? "large" : "compact"
-                    : tailleDemandee;
-                carte.className = `carte-mesure taille-affichage-${tailleEffective}`;
+                    taillesAffichagesParId.get(Number(affichage.id)) || "plein";
+                carte.className = `carte-mesure taille-affichage-${tailleDemandee}`;
 
                 const titre = document.createElement("h3");
                 titre.textContent =
@@ -1722,11 +1719,18 @@ async function initialiserPersonnalisation() {
                         affichage.titre ||
                         affichage.nom_variable;
 
+                    const tailleEnregistree = taillesAffichages.find(
+                        taille => Number(taille.preference_id) === Number(affichage.id)
+                    )?.taille;
+                    const optionTaille = [...champTaille.options].find(option => option.value === tailleEnregistree);
+                    const tailleAffichage = optionTaille?.value ?? "plein";
+                    const libelleTaille = optionTaille?.textContent ?? "Pleine largeur";
+
                     const details = document.createElement("small");
                     details.textContent =
                         `Variable : ${affichage.nom_variable} · ` +
                         `Type : ${affichage.type_affichage === "etat" ? "État booléen" : affichage.type_affichage} · ` +
-                        `Taille : ${taillesAffichages.find(taille => Number(taille.preference_id) === Number(affichage.id))?.taille || "auto"} · ` +
+                        `Taille : ${libelleTaille} · ` +
                         `Ordre : ${affichage.ordre_affichage} · ` +
                         (affichage.visible ? "Visible" : "Masqué");
 
@@ -1746,9 +1750,7 @@ async function initialiserPersonnalisation() {
                         champVariable.value = String(affichage.variable_id);
                         champType.value = affichage.type_affichage;
                         actualiserOptionEtat();
-                        champTaille.value = taillesAffichages.find(
-                            taille => Number(taille.preference_id) === Number(affichage.id)
-                        )?.taille || "auto";
+                        champTaille.value = tailleAffichage;
                         const reglageJauge = reglagesJauges.find(
                             reglage => Number(reglage.preference_id) === Number(affichage.id)
                         );
@@ -1825,7 +1827,7 @@ async function initialiserPersonnalisation() {
             formulaireAffichage.reset();
             actualiserOptionEtat();
             champId.value = "";
-            champTaille.value = "auto";
+            champTaille.value = "plein";
             champBorneMin.value = "";
             champBorneMax.value = "";
             champSeuilJauge.value = "15";
