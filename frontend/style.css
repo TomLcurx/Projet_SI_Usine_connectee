@@ -54,12 +54,6 @@ body {
     width: 58px;
     height: 58px;
     margin: 0 auto 20px;
-    border-radius: 15px;
-    background: var(--rouge-unilasalle);
-    color: var(--blanc);
-    font-size: 23px;
-    font-weight: 800;
-    letter-spacing: 1px;
 }
 
 .carte-connexion h1 {
@@ -215,14 +209,16 @@ form select:focus {
     letter-spacing: normal;
 }
 
-.logo-usine > span {
-    display: grid;
-    place-items: center;
-    min-width: 42px;
+.symbole-usine {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.page-application .symbole-usine {
+    width: 42px;
     height: 42px;
-    border-radius: 10px;
-    background: var(--rouge-unilasalle, #D9252A);
-    font-weight: bold;
+    flex: none;
 }
 
 .logo-usine strong,
