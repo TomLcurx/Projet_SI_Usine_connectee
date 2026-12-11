@@ -624,7 +624,7 @@ form select:focus {
 .aide-taille-affichage,
 .aide-type-affichage {
     display: block;
-    margin: -8px 0 8px;
+    margin: 6px 0 0;
     color: #64748b;
     font-size: 0.9rem;
     line-height: 1.5;
