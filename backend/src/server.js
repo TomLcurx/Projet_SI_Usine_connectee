@@ -12,6 +12,19 @@ const PORT = process.env.PORT || 3000;
 app.use("/api/historique", historiqueRoutes);
 
 async function demarrerServeur() {
+    await db.query(`
+        ALTER TABLE preferences_affichage
+            ADD COLUMN IF NOT EXISTS titre VARCHAR(100) DEFAULT NULL,
+            ADD COLUMN IF NOT EXISTS periode_minutes INT NOT NULL DEFAULT 60,
+            ADD INDEX IF NOT EXISTS idx_preferences_utilisateur_ordre (utilisateur_id, ordre_affichage),
+            ADD INDEX IF NOT EXISTS idx_preferences_variable (variable_id),
+            ADD COLUMN IF NOT EXISTS mode_axe_y ENUM('auto', 'manuel') DEFAULT NULL,
+            ADD COLUMN IF NOT EXISTS minimum_axe_y DOUBLE DEFAULT NULL,
+            ADD COLUMN IF NOT EXISTS maximum_axe_y DOUBLE DEFAULT NULL
+    `);
+
+    await db.query("ALTER TABLE preferences_affichage DROP INDEX IF EXISTS uq_utilisateur_variable");
+
     // Migration additive et idempotente : aucune donnée existante n'est supprimée.
     await db.query(`
         CREATE TABLE IF NOT EXISTS preferences_jauges (
