@@ -531,16 +531,88 @@ form select:focus {
     text-align: center;
 }
 
+.entete-mobile,
+.fond-menu-mobile {
+    display: none;
+}
+
 @media (max-width: 900px) {
+    .entete-mobile {
+        position: sticky;
+        z-index: 12;
+        top: 0;
+        min-height: 60px;
+        padding: 8px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: var(--noir-unilasalle, #171717);
+        color: white;
+    }
+
+    .marque-mobile {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        text-align: right;
+    }
+
+    .marque-mobile img {
+        width: 32px;
+        height: 32px;
+        object-fit: contain;
+        flex: none;
+    }
+
+    .bouton-menu-mobile {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 1px solid #777;
+        border-radius: 8px;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+    }
+
+    .bouton-menu-mobile span {
+        width: 22px;
+        height: 2px;
+        background: currentColor;
+        box-shadow: 0 -7px currentColor, 0 7px currentColor;
+    }
+
     .barre-laterale {
-        position: static;
-        width: 100%;
+        inset: 60px auto 0 0;
+        z-index: 11;
+        width: min(280px, 85vw);
+        overflow-y: auto;
+        transform: translateX(-100%);
+        visibility: hidden;
     }
 
-    .barre-laterale nav {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+    .menu-mobile-ouvert .barre-laterale {
+        transform: translateX(0);
+        visibility: visible;
     }
 
+    .menu-mobile-ouvert {
+        overflow: hidden;
+    }
+
+    .fond-menu-mobile:not([hidden]) {
+        display: block;
+        position: fixed;
+        inset: 60px 0 0;
+        z-index: 10;
+        background: rgb(0 0 0 / 48%);
+    }
+
+    .page-application .barre-laterale .logo-usine,
     .bas-sidebar {
         display: none;
     }
@@ -1202,4 +1274,19 @@ form select:focus {
     #form-variable .champ-case {
         grid-column: 1;
     }
+}
+
+
+.pagination-historique:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 10px 16px;
+    margin-top: 16px;
+}
+
+.pagination-historique button {
+    width: auto;
+    min-height: 44px;
 }

@@ -3,13 +3,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestion des utilisateurs - Usine Connectée</title>
-    <link rel="stylesheet" href="../style.css?v=logos-2">
-    <script src="../js/script.js?v=logos-2" defer></script>
+    <link rel="stylesheet" href="../style.css?v=mobile-historique">
+    <script src="../js/script.js?v=mobile-historique" defer></script>
 </head>
 
 <body class="page-application">
 
-    <aside class="barre-laterale">
+    <div class="entete-mobile">
+        <button class="bouton-menu-mobile" type="button" aria-controls="navigation-laterale"
+                aria-expanded="false" aria-label="Ouvrir le menu">
+            <span aria-hidden="true"></span>
+        </button>
+        <div class="marque-mobile">
+            <img src="../images/logo-usine-connectee.png?v=2" alt="">
+            <strong>Usine Connectée</strong>
+        </div>
+    </div>
+    <div class="fond-menu-mobile" hidden></div>
+
+    <aside id="navigation-laterale" class="barre-laterale">
         <div class="logo-usine">
             <img class="symbole-usine" src="../images/logo-usine-connectee.png?v=2" alt="">
             <div>
