@@ -581,12 +581,7 @@ async function initialiserDashboard() {
                 point.horodatage >= debutFenetre && point.horodatage <= finFenetre)
             .sort((a, b) => a.horodatage - b.horodatage);
 
-        if (pointsVisibles.length < 2) {
-            return {
-                message: `Pas assez de mesures dans les ${etat.dureeMinutes} dernières minutes.`,
-                legende: ""
-            };
-        }
+        if (pointsVisibles.length < 2) return null;
 
         const valeurs = pointsVisibles.map(point => point.valeur);
         let minAuto = Math.min(...valeurs);
@@ -714,16 +709,13 @@ async function initialiserDashboard() {
         const zone = carte.querySelector(".zone-svg-graphique");
         const legende = carte.querySelector(".legende-graphique");
         const rendu = creerSvgGraphique(points, affichage, variable.unite || "", etat);
-        if (rendu.svg) {
+        if (rendu) {
             zone.replaceChildren(rendu.svg);
-            legende.textContent = rendu.legende;
         } else {
-            const message = document.createElement("p");
-            message.className = "message";
-            message.textContent = rendu.message;
-            zone.replaceChildren(message);
-            legende.textContent = `${etat.dureeMinutes} dernières minutes`;
+            zone.replaceChildren();
         }
+        legende.hidden = !rendu;
+        legende.textContent = rendu?.legende ?? "";
     }
 
     async function chargerGraphique(carte, variable, affichage, etat) {
@@ -752,6 +744,7 @@ async function initialiserDashboard() {
             message.className = "message erreur";
             message.textContent = "Impossible de charger le graphique.";
             zone.replaceChildren(message);
+            legende.hidden = true;
             console.error("Erreur de graphique :", erreur);
             return false;
         }
@@ -1247,15 +1240,12 @@ async function initialiserDashboard() {
                 if (type === "graphique") {
                     carte.classList.add("affichage-graphique");
                     const etatGraphique = obtenirEtatGraphique(affichage);
-                    const sousTitre = document.createElement("small");
-                    sousTitre.className = "sous-titre-graphique";
-                    sousTitre.textContent =
-                        "Fenêtre glissante : " + etatGraphique.dureeMinutes + " dernières minutes";
                     const zoneGraphique = document.createElement("div");
                     zoneGraphique.className = "zone-svg-graphique";
                     const legende = document.createElement("small");
                     legende.className = "legende-graphique";
-                    carte.append(sousTitre, zoneGraphique, legende);
+                    legende.hidden = true;
+                    carte.append(zoneGraphique, legende);
 
                     const panneauReglages = document.createElement("details");
                     panneauReglages.className = "reglages-carte";
@@ -1267,7 +1257,7 @@ async function initialiserDashboard() {
                     const formulaireReglages = document.createElement("form");
                     formulaireReglages.className = "form-reglages-carte";
                     formulaireReglages.innerHTML = `
-                        <label>Durée affichée sur l’axe X (minutes)
+                        <label>Période du graphique (minutes)
                             <input name="duree" type="number" min="1" max="525600" step="1" required>
                         </label>
                         <label>Échelle verticale
@@ -1331,7 +1321,6 @@ async function initialiserDashboard() {
                             champMode.value = mode;
                             champMin.value = min ?? "";
                             champMax.value = max ?? "";
-                            sousTitre.textContent = `Fenêtre glissante : ${duree} dernières minutes`;
                             statut.textContent = "Réglages enregistrés.";
                             dessinerGraphique(carte, variable, affichage, etatGraphique);
                             if (dureeModifiee || !carte._pointsGraphique) {
@@ -1602,7 +1591,6 @@ async function initialiserPersonnalisation() {
     const champVariable = document.querySelector("#affichage-variable");
     const champType = document.querySelector("#affichage-type");
     const champTaille = document.querySelector("#affichage-taille");
-    const champPeriode = document.querySelector("#affichage-periode");
     const blocReglagesJauge = document.querySelector("#reglages-jauge");
     const champBorneMin = document.querySelector("#affichage-borne-min");
     const champBorneMax = document.querySelector("#affichage-borne-max");
@@ -1694,6 +1682,10 @@ async function initialiserPersonnalisation() {
             });
         }
 
+        function prochainOrdre() {
+            return affichages.reduce((maximum, affichage) => Math.max(maximum, affichage.ordre_affichage), 0) + 1;
+        }
+
         async function chargerAffichages() {
             try {
                 [affichages, reglagesJauges, taillesAffichages] = await Promise.all([
@@ -1702,6 +1694,7 @@ async function initialiserPersonnalisation() {
                     envoyerRequete("/api/tailles-affichage")
                 ]);
 
+                if (!champId.value) champOrdre.value = String(prochainOrdre());
                 liste.replaceChildren();
 
                 if (affichages.length === 0) {
@@ -1734,7 +1727,6 @@ async function initialiserPersonnalisation() {
                         `Variable : ${affichage.nom_variable} · ` +
                         `Type : ${affichage.type_affichage === "etat" ? "État booléen" : affichage.type_affichage} · ` +
                         `Taille : ${taillesAffichages.find(taille => Number(taille.preference_id) === Number(affichage.id))?.taille || "auto"} · ` +
-                        `Période : ${affichage.periode_minutes} min · ` +
                         `Ordre : ${affichage.ordre_affichage} · ` +
                         (affichage.visible ? "Visible" : "Masqué");
 
@@ -1757,7 +1749,6 @@ async function initialiserPersonnalisation() {
                         champTaille.value = taillesAffichages.find(
                             taille => Number(taille.preference_id) === Number(affichage.id)
                         )?.taille || "auto";
-                        champPeriode.value = affichage.periode_minutes;
                         const reglageJauge = reglagesJauges.find(
                             reglage => Number(reglage.preference_id) === Number(affichage.id)
                         );
@@ -1835,11 +1826,10 @@ async function initialiserPersonnalisation() {
             actualiserOptionEtat();
             champId.value = "";
             champTaille.value = "auto";
-            champPeriode.value = "60";
             champBorneMin.value = "";
             champBorneMax.value = "";
             champSeuilJauge.value = "15";
-            champOrdre.value = String(affichages.length + 1);
+            champOrdre.value = String(prochainOrdre());
             champVisible.checked = true;
 
             titreFormulaire.textContent = "Nouvel affichage";
@@ -1856,7 +1846,6 @@ async function initialiserPersonnalisation() {
             event.preventDefault();
 
             const variableId = Number(champVariable.value);
-            const periode = Number(champPeriode.value);
             const ordre = Number(champOrdre.value);
 
             if (!variableId) {
@@ -1868,16 +1857,16 @@ async function initialiserPersonnalisation() {
                 return;
             }
 
-            if (
-                !Number.isInteger(periode) ||
-                periode < 1 ||
-                periode > 525600 ||
-                !Number.isInteger(ordre) ||
-                ordre < 0
-            ) {
+            if (!Number.isInteger(ordre) || ordre < 0 || ordre > 2147483647) {
+                afficherMessage(messageFormulaire, "Saisis un numéro d’ordre entier et positif ou nul.", true);
+                return;
+            }
+
+            if (affichages.some(affichage =>
+                Number(affichage.ordre_affichage) === ordre && String(affichage.id) !== champId.value)) {
                 afficherMessage(
                     messageFormulaire,
-                    "La période doit être comprise entre 1 et 525600 minutes et l'ordre doit être un entier positif ou nul.",
+                    `L’ordre ${ordre} est déjà utilisé. Choisis une autre position, par exemple ${prochainOrdre()}.`,
                     true
                 );
                 return;
@@ -1914,7 +1903,6 @@ async function initialiserPersonnalisation() {
                 variable_id: variableId,
                 titre: champTitre.value.trim() || null,
                 type_affichage: champType.value,
-                periode_minutes: periode,
                 ordre_affichage: ordre,
                 visible: champVisible.checked
             };

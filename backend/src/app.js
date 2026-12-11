@@ -782,12 +782,12 @@ app.post(
             titre,
             visible = true,
             type_affichage = "carte",
-            ordre_affichage = 0,
+            ordre_affichage,
             periode_minutes = 60
         } = req.body;
 
         const variableId = Number(variable_id);
-        const ordre = Number(ordre_affichage);
+        const ordre = ordre_affichage === undefined ? null : Number(ordre_affichage);
         const periode = Number(periode_minutes);
 
         if (
@@ -795,8 +795,7 @@ app.post(
             variableId <= 0 ||
             !typesAffichageAutorises.includes(type_affichage) ||
             ![true, false, 0, 1].includes(visible) ||
-            !Number.isInteger(ordre) ||
-            ordre < 0 ||
+            (ordre !== null && (!Number.isInteger(ordre) || ordre < 0 || ordre > 2147483647)) ||
             !Number.isInteger(periode) ||
             periode < 1 ||
             periode > 525600 ||
@@ -825,7 +824,10 @@ app.post(
                         ordre_affichage,
                         periode_minutes
                     )
-                 SELECT ?, id, ?, ?, ?, ?, ?
+                 SELECT ?, id, ?, ?, ?, COALESCE(?, (
+                    SELECT GREATEST(COALESCE(MAX(ordre_affichage), 0), 0) + 1
+                    FROM preferences_affichage WHERE utilisateur_id = ?
+                 )), ?
                  FROM variables
                  WHERE id = ?`,
                 [
@@ -834,6 +836,7 @@ app.post(
                     visible ? 1 : 0,
                     type_affichage,
                     ordre,
+                    req.session.utilisateur.id,
                     periode,
                     variableId
                 ]
@@ -850,6 +853,10 @@ app.post(
                 id: resultat.insertId
             });
         } catch (error) {
+            if (error.code === "ER_DUP_ENTRY" && error.message.includes("uq_preferences_utilisateur_ordre")) {
+                return res.status(409).json({ error: "Cet ordre d’affichage est déjà utilisé." });
+            }
+
             console.error(
                 "Erreur de création de l'affichage :",
                 error
@@ -890,7 +897,7 @@ app.put(
                     preference.type_affichage
                 ) ||
                 !Number.isInteger(ordre) ||
-                ordre < 0
+                ordre < 0 || ordre > 2147483647
             ) {
                 return res.status(400).json({
                     error: "Une ou plusieurs préférences sont invalides."
@@ -906,6 +913,15 @@ app.put(
             await connexion.beginTransaction();
 
             const utilisateurId = req.session.utilisateur.id;
+
+            if (variablesVues.size > 0) {
+                // Libérer les positions en cours pour permettre un échange dans ce lot.
+                await connexion.query(
+                    `UPDATE preferences_affichage SET ordre_affichage = -id
+                     WHERE utilisateur_id = ? AND variable_id IN (?)`,
+                    [utilisateurId, [...variablesVues]]
+                );
+            }
 
             for (const preference of preferences) {
                 const variableId = Number(preference.variable_id);
@@ -975,6 +991,10 @@ app.put(
         } catch (error) {
             await connexion.rollback();
 
+            if (error.code === "ER_DUP_ENTRY" && error.message.includes("uq_preferences_utilisateur_ordre")) {
+                return res.status(409).json({ error: "Cet ordre d’affichage est déjà utilisé." });
+            }
+
             console.error(
                 "Erreur d'enregistrement des préférences :",
                 error
@@ -1014,7 +1034,7 @@ app.put(
 
         const variableId = Number(variable_id);
         const ordre = Number(ordre_affichage);
-        const periode = Number(periode_minutes);
+        const periode = periode_minutes === undefined ? null : Number(periode_minutes);
 
         if (
             !Number.isInteger(variableId) ||
@@ -1022,10 +1042,8 @@ app.put(
             !typesAffichageAutorises.includes(type_affichage) ||
             ![true, false, 0, 1].includes(visible) ||
             !Number.isInteger(ordre) ||
-            ordre < 0 ||
-            !Number.isInteger(periode) ||
-            periode < 1 ||
-            periode > 525600 ||
+            ordre < 0 || ordre > 2147483647 ||
+            (periode !== null && (!Number.isInteger(periode) || periode < 1 || periode > 525600)) ||
             (titre != null &&
                 (typeof titre !== "string" ||
                  titre.trim().length > 100))
@@ -1049,7 +1067,7 @@ app.put(
                     p.visible = ?,
                     p.type_affichage = ?,
                     p.ordre_affichage = ?,
-                    p.periode_minutes = ?
+                    p.periode_minutes = COALESCE(?, p.periode_minutes)
                  WHERE p.id = ?
                    AND p.utilisateur_id = ?`,
                 [
@@ -1098,6 +1116,10 @@ app.put(
                 message: "Affichage modifié avec succès."
             });
         } catch (error) {
+            if (error.code === "ER_DUP_ENTRY" && error.message.includes("uq_preferences_utilisateur_ordre")) {
+                return res.status(409).json({ error: "Cet ordre d’affichage est déjà utilisé." });
+            }
+
             console.error(
                 "Erreur de modification de l'affichage :",
                 error

@@ -122,14 +122,6 @@
                     En automatique, les graphiques sont larges et les valeurs, cartes et jauges sont compactes.
                 </small>
 
-                <label for="affichage-periode">Période (minutes)</label>
-                <input id="affichage-periode"
-                       type="number"
-                       min="1"
-                       max="525600"
-                       value="60"
-                       required>
-
                 <fieldset id="reglages-jauge" class="reglages-jauge" hidden>
                     <legend>Bornes et couleurs de la jauge</legend>
                     <p>La zone centrale sera verte. Les extrémités définies par le seuil seront orange ; une valeur hors bornes sera rouge.</p>
@@ -151,6 +143,7 @@
                 <input id="affichage-ordre"
                        type="number"
                        min="0"
+                       max="2147483647"
                        step="1"
                        value="1"
                        required>
