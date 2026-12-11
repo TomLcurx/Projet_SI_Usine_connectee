@@ -8,10 +8,10 @@ Prototype open source de supervision industrielle : configuration d’automates 
 - Configuration des automates Modbus TCP et des variables à relever.
 - Acquisition périodique et historisation horodatée dans MariaDB.
 - Tableau de bord actualisé automatiquement, avec cartes, jauges et graphiques.
-- Personnalisation des variables affichées, des types de bloc et de leurs tailles.
+- Personnalisation des variables affichées, des types de bloc et de leurs tailles, dont un affichage dédié aux états booléens.
 - Échelle verticale automatique ou manuelle pour chaque graphique, avec réglages conservés par compte.
 - Consultation et export CSV de l’historique par période prédéfinie ou plage de dates et d’heures.
-- Ajout et modification des automates et variables, avec fréquence d’acquisition, conversions et autorisation d’écriture (administrateur). Une variable peut être désactivée sans supprimer ses mesures.
+- Ajout et modification des automates et variables, avec fréquence d’acquisition, conversions et autorisation d’écriture (administrateur). Une variable peut être désactivée depuis son formulaire ou retirée de la configuration avec **Supprimer**. Le dialogue permet d’annuler, de garder les mesures dans **Historique** ou de les supprimer définitivement.
 - Déploiement du frontend Nginx, du backend Node.js/Express et de MariaDB avec Docker Compose.
 
 ## Prérequis

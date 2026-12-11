@@ -114,10 +114,23 @@
         </section>
 
         <section class="section-tableau">
-            <div class="titre-section"><div><h2>Configurations existantes</h2><p>Consultation en lecture seule des automates et variables configurés.</p></div></div>
+            <div class="titre-section"><div><h2>Configurations existantes</h2><p>Modifiez les automates et gérez leurs variables. Lors du retrait d’une variable, choisissez de conserver ou de supprimer ses mesures.</p></div></div>
             <p id="message-configurations" class="message">Chargement…</p>
             <div id="liste-configurations" class="liste-preferences"></div>
         </section>
     </main>
+
+    <dialog id="dialog-suppression-variable" aria-labelledby="titre-suppression-variable">
+        <form method="dialog">
+            <h2 id="titre-suppression-variable">Supprimer la variable</h2>
+            <p id="nom-suppression-variable"></p>
+            <p>Voulez-vous conserver ses mesures dans l’historique ? La suppression des mesures est définitive.</p>
+            <div class="actions-suppression-variable">
+                <button class="bouton-secondaire" value="annuler" autofocus>Annuler</button>
+                <button class="bouton-secondaire" value="garder">Supprimer et garder l’historique</button>
+                <button class="bouton-principal" value="supprimer">Supprimer avec l’historique</button>
+            </div>
+        </form>
+    </dialog>
 </body>
 </html>

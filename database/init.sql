@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS variables (
 
     unite VARCHAR(30) DEFAULT NULL,
     actif BOOLEAN NOT NULL DEFAULT TRUE,
+    archivee BOOLEAN NOT NULL DEFAULT FALSE,
     date_creation TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
 
     intervalle_ms INT NOT NULL DEFAULT 2000,
@@ -106,7 +107,8 @@ CREATE TABLE IF NOT EXISTS preferences_affichage (
         'valeur',
         'carte',
         'jauge',
-        'graphique'
+        'graphique',
+        'etat'
     ) NOT NULL DEFAULT 'carte',
 
     ordre_affichage INT NOT NULL DEFAULT 0,

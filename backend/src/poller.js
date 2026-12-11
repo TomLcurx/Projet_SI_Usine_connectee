@@ -137,11 +137,12 @@ async function lireAutomates() {
 
                         valeur = valeur * facteur + offset;
 
-                        await db.query(
+                        const [resultat] = await db.query(
                             `INSERT INTO mesures (variable_id, valeur)
-                             VALUES (?, ?)`,
-                            [variable.id, valeur]
+                             SELECT id, ? FROM variables WHERE id = ? AND actif = TRUE`,
+                            [valeur, variable.id]
                         );
+                        if (resultat.affectedRows === 0) continue;
 
                         console.log(
                             `[${automate.nom}] ${variable.nom} : ${valeur} ${variable.unite || ""}`
