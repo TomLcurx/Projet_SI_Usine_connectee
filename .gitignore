@@ -14,3 +14,6 @@ backend/.env
 # Fichiers système Windows
 Thumbs.db
 Desktop.ini
+
+# Cache Python
+__pycache__/
