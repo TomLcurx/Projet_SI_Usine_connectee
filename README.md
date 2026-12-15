@@ -147,6 +147,10 @@ docker compose ps
 
 Cette commande reconstruit les services concernés. Elle ne demande pas la suppression du volume MariaDB.
 
+## Documentation
+
+Les documents PDF à la racine du dépôt détaillent chaque partie du projet : architecture (`01_architecture.pdf`), frontend (`02_frontend.pdf`), backend (`03_backend.pdf`), MariaDB (`04_mariadb.pdf`), Modbus (`05_modbus.pdf`) et Docker (`06_docker.pdf`).
+
 ## Technologies
 
 HTML, CSS, JavaScript, Node.js 22, Express, Modbus TCP, MariaDB 11.4, Nginx, Docker et Docker Compose.
