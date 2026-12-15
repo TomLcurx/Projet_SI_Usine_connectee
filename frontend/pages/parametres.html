@@ -108,6 +108,20 @@
                     </div>
                     <strong id="parametres-role">Chargement...</strong>
                 </div>
+
+            <details id="section-changement-compte" hidden>
+                <summary class="bouton-reglages-carte">Changer de rôle</summary>
+                <p>Le nouveau rôle sera enregistré sur votre compte actuel.</p>
+                <form id="formulaire-compte-operateur" hidden>
+                    <button class="bouton-principal" type="submit">Passer en opérateur</button>
+                </form>
+                <form id="formulaire-compte-admin" hidden>
+                    <label for="code-creation-admin">Code de création administrateur</label>
+                    <input id="code-creation-admin" type="password" autocomplete="off" required>
+                    <button class="bouton-principal" type="submit">Passer en administrateur</button>
+                </form>
+                <p id="message-changement-compte" class="message" role="status"></p>
+            </details>
             </div>
         </section>
 

@@ -1438,6 +1438,40 @@ if (formulaireMotDePasse) {
     initialiserPageParametres();
 }
 
+function initialiserChangementRole(utilisateur) {
+    if (!["admin", "operateur"].includes(utilisateur.role)) return;
+
+    const section = document.querySelector("#section-changement-compte");
+    const estAdmin = utilisateur.role === "admin";
+    const formulaire = document.querySelector(estAdmin ? "#formulaire-compte-operateur" : "#formulaire-compte-admin");
+    const message = document.querySelector("#message-changement-compte");
+    const bouton = formulaire.querySelector("button");
+    section.hidden = false;
+    formulaire.hidden = false;
+
+    formulaire.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (estAdmin && !window.confirm("Passer ton compte en opérateur ? Il perdra les droits administrateur.")) return;
+
+        bouton.disabled = true;
+        const donnees = { role: estAdmin ? "operateur" : "admin" };
+        if (!estAdmin) {
+            donnees.secretAdmin = document.querySelector("#code-creation-admin").value;
+        }
+        try {
+            await envoyerRequete("/api/session/role", {
+                method: "PATCH",
+                body: JSON.stringify(donnees)
+            });
+            window.location.reload();
+        } catch (erreur) {
+            afficherMessage(message, erreur.message, true);
+        } finally {
+            bouton.disabled = false;
+        }
+    });
+}
+
 async function initialiserPageParametres() {
     const message = document.querySelector("#message-mot-de-passe");
 
@@ -1467,6 +1501,8 @@ async function initialiserPageParametres() {
 
         document.querySelector("#parametres-role").textContent =
             roles[utilisateur.role] || utilisateur.role;
+
+        initialiserChangementRole(utilisateur);
 
     } catch (erreur) {
         console.error(

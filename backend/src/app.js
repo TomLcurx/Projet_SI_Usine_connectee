@@ -78,7 +78,7 @@ app.use("/api", async (req, res, next) => {
         return req.session.destroy(error => {
             if (error) return next(error);
             res.clearCookie("supervision.sid");
-            res.status(401).json({ error: "Votre compte est désactivé." });
+            res.status(401).json({ error: "Votre compte est désactivé."  });
         });
     }
 
@@ -101,6 +101,11 @@ app.get("/api/health", (req, res) => {
         message: "L'API fonctionne correctement"
     });
 });
+
+function codeAdminValide(code) {
+    return Boolean(process.env.ADMIN_CREATION_SECRET) &&
+        typeof code === "string" && code === process.env.ADMIN_CREATION_SECRET;
+}
 
 // Créer un compte
 
@@ -132,9 +137,7 @@ app.post("/api/utilisateurs", async (req, res) => {
         // 3. Le code secret est obligatoire uniquement pour un admin
         if (role === "admin") {
             if (
-                !process.env.ADMIN_CREATION_SECRET ||
-                typeof secretAdmin !== "string" ||
-                secretAdmin !== process.env.ADMIN_CREATION_SECRET
+                !codeAdminValide(secretAdmin)
             ) {
                 return res.status(403).json({
                     error: "Code secret administrateur incorrect."
@@ -417,6 +420,52 @@ app.post("/api/connexion", limiterConnexion, async (req, res) => {
         res.status(500).json({
             error: "Impossible de se connecter."
         });
+    }
+});
+
+app.patch("/api/session/role", verifierConnexion, limiterConnexion, async (req, res) => {
+    const { role, secretAdmin } = req.body ?? {};
+    if (role !== "admin" && role !== "operateur") {
+        return res.status(400).json({ error: "Rôle invalide." });
+    }
+
+    const id = req.session.utilisateur.id;
+    const connexion = await db.getConnection();
+    try {
+        await connexion.beginTransaction();
+        const [comptes] = await connexion.query(
+            `SELECT id, identifiant, role, actif
+             FROM utilisateurs
+             WHERE id = ? OR (actif = TRUE AND role = 'admin')
+             FOR UPDATE`,
+            [id]
+        );
+        const compte = comptes.find(utilisateur => utilisateur.id === id);
+        const admins = comptes.filter(utilisateur => utilisateur.actif && utilisateur.role === "admin");
+        if (!compte?.actif || !["admin", "operateur"].includes(compte.role) || compte.role === role) {
+            return res.status(409).json({ error: "Ce changement de rôle est indisponible." });
+        }
+
+        if (role === "admin") {
+            if (!codeAdminValide(secretAdmin)) {
+                return res.status(401).json({ error: "Code de création administrateur incorrect." });
+            }
+        } else if (admins.length <= 1) {
+            return res.status(409).json({ error: "Le dernier administrateur actif doit conserver son rôle." });
+        }
+
+        await connexion.query("UPDATE utilisateurs SET role = ? WHERE id = ?", [role, id]);
+        await connexion.commit();
+        await new Promise((resolve, reject) => {
+            req.session.regenerate(error => error ? reject(error) : resolve());
+        });
+        req.session.utilisateur = { id, identifiant: compte.identifiant, role };
+        await new Promise((resolve, reject) => {
+            req.session.save(error => error ? reject(error) : resolve());
+        });
+        res.json({ utilisateur: req.session.utilisateur });
+    } finally {
+        await connexion.rollback().finally(() => connexion.release());
     }
 });
 
