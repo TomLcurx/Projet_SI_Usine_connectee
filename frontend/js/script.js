@@ -2589,20 +2589,9 @@ async function initialiserConfigurationIndustrielle() {
         document.querySelector("#role-utilisateur").textContent =
             nomsRoles[utilisateur.role] || utilisateur.role;
 
-        if (utilisateur.role !== "admin") {
-            afficherMessage(
-                messageListe,
-                "Cette page est réservée aux administrateurs.",
-                true
-            );
-            formulaireAutomate.querySelectorAll("input, button").forEach(champ => {
-                champ.disabled = true;
-            });
-            formulaireVariable.querySelectorAll("input, select, button").forEach(champ => {
-                champ.disabled = true;
-            });
-            return;
-        }
+        const estAdmin = utilisateur.role === "admin";
+        formulaireAutomate.closest("section").hidden = !estAdmin;
+        formulaireVariable.closest("section").hidden = !estAdmin;
 
         const titreFormulaireVariable = document.querySelector("#titre-form-variable");
         const boutonSauverVariable = document.querySelector("#bouton-sauver-variable");
@@ -2631,23 +2620,25 @@ async function initialiserConfigurationIndustrielle() {
 
         async function chargerConfigurations() {
             const automates = await envoyerRequete("/api/automates");
-            const selectionAvantActualisation = selectAutomate.value;
+            if (estAdmin) {
+                const selectionAvantActualisation = selectAutomate.value;
 
-            selectAutomate.replaceChildren();
-            if (automates.length === 0) {
-                selectAutomate.add(new Option("Ajoutez d’abord un automate", ""));
-                formulaireVariable.querySelector('button[type="submit"]').disabled = true;
-            } else {
-                automates.forEach(automate => {
-                    selectAutomate.add(new Option(
-                        `${automate.nom} — ${automate.adresse_ip}`,
-                        String(automate.id)
-                    ));
-                });
-                if (automates.some(a => String(a.id) === selectionAvantActualisation)) {
-                    selectAutomate.value = selectionAvantActualisation;
+                selectAutomate.replaceChildren();
+                if (automates.length === 0) {
+                    selectAutomate.add(new Option("Ajoutez d’abord un automate", ""));
+                    formulaireVariable.querySelector('button[type="submit"]').disabled = true;
+                } else {
+                    automates.forEach(automate => {
+                        selectAutomate.add(new Option(
+                            `${automate.nom} — ${automate.adresse_ip}`,
+                            String(automate.id)
+                        ));
+                    });
+                    if (automates.some(a => String(a.id) === selectionAvantActualisation)) {
+                        selectAutomate.value = selectionAvantActualisation;
+                    }
+                    formulaireVariable.querySelector('button[type="submit"]').disabled = false;
                 }
-                formulaireVariable.querySelector('button[type="submit"]').disabled = false;
             }
 
             liste.replaceChildren();
@@ -2660,23 +2651,25 @@ async function initialiserConfigurationIndustrielle() {
                 details.textContent = `Identifiant Modbus ${automate.unite_id} · ${automate.actif ? "Actif" : "Inactif"}`;
                 bloc.append(titre, details);
 
-                const boutonModifierAutomate = document.createElement("button");
-                boutonModifierAutomate.type = "button";
-                boutonModifierAutomate.className = "bouton-secondaire";
-                boutonModifierAutomate.textContent = "Modifier l’automate";
-                boutonModifierAutomate.addEventListener("click", () => {
-                    document.querySelector("#automate-nom").value = automate.nom;
-                    document.querySelector("#automate-ip").value = automate.adresse_ip;
-                    document.querySelector("#automate-port").value = automate.port_modbus;
-                    document.querySelector("#automate-unite").value = automate.unite_id;
-                    document.querySelector("#automate-actif").checked = Boolean(automate.actif);
-                    formulaireAutomate.dataset.automateId = String(automate.id);
-                    titreFormulaireAutomate.textContent = `Modifier : ${automate.nom}`;
-                    boutonSauverAutomate.textContent = "Enregistrer les modifications";
-                    boutonAnnulerAutomate.hidden = false;
-                    formulaireAutomate.scrollIntoView({ behavior: "smooth", block: "center" });
-                });
-                bloc.appendChild(boutonModifierAutomate);
+                if (estAdmin) {
+                    const boutonModifierAutomate = document.createElement("button");
+                    boutonModifierAutomate.type = "button";
+                    boutonModifierAutomate.className = "bouton-secondaire";
+                    boutonModifierAutomate.textContent = "Modifier l’automate";
+                    boutonModifierAutomate.addEventListener("click", () => {
+                        document.querySelector("#automate-nom").value = automate.nom;
+                        document.querySelector("#automate-ip").value = automate.adresse_ip;
+                        document.querySelector("#automate-port").value = automate.port_modbus;
+                        document.querySelector("#automate-unite").value = automate.unite_id;
+                        document.querySelector("#automate-actif").checked = Boolean(automate.actif);
+                        formulaireAutomate.dataset.automateId = String(automate.id);
+                        titreFormulaireAutomate.textContent = `Modifier : ${automate.nom}`;
+                        boutonSauverAutomate.textContent = "Enregistrer les modifications";
+                        boutonAnnulerAutomate.hidden = false;
+                        formulaireAutomate.scrollIntoView({ behavior: "smooth", block: "center" });
+                    });
+                    bloc.appendChild(boutonModifierAutomate);
+                }
 
                 const variables = await envoyerRequete(
                     `/api/automates/${automate.id}/variables`
@@ -2688,6 +2681,7 @@ async function initialiserConfigurationIndustrielle() {
                         `${variable.type_donnee} · ${variable.intervalle_ms} ms · ` +
                         `${variable.unite || "sans unité"} · ${variable.actif ? "active" : "inactive"}`;
                     bloc.appendChild(ligne);
+                    if (!estAdmin) continue;
 
                     const boutonModifier = document.createElement("button");
                     boutonModifier.type = "button";
@@ -2749,9 +2743,17 @@ async function initialiserConfigurationIndustrielle() {
                 liste.appendChild(bloc);
             }
 
-            messageListe.textContent = automates.length
+            const bilan = automates.length
                 ? `${automates.length} automate(s) configuré(s).`
-                : "Aucun automate. Ajoutez-en un pour commencer.";
+                : "Aucun automate configuré.";
+            messageListe.textContent = estAdmin
+                ? bilan
+                : `${bilan} Consultation seule. Passez en administrateur dans Paramètres pour modifier la configuration.`;
+        }
+
+        if (!estAdmin) {
+            await chargerConfigurations();
+            return;
         }
 
         formulaireAutomate.addEventListener("submit", async event => {
