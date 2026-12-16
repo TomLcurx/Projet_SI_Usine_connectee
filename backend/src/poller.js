@@ -37,7 +37,8 @@ async function lireAutomates() {
                         : automate.adresse_ip;
 
                 await client.connectTCP(adresse, {
-                    port: automate.port_modbus
+                    port: automate.port_modbus,
+                    timeout: 2000
                 });
                 connexionEtablie = true;
                 prochaineTentativeParAutomate.delete(automate.id);
@@ -173,6 +174,8 @@ async function lireAutomates() {
             } finally {
                 if (client.isOpen) {
                     client.close(() => {});
+                } else if (!connexionEtablie) {
+                    client.destroy(() => {});
                 }
             }
         }
